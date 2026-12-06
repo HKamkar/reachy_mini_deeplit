@@ -7,6 +7,14 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.1.0 (2026-12-06)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- Tell 2-3 voices apart: the robot labels each turn Speaker 1, Speaker 2 (no names, nothing saved), using a voice-print service set on the new Speakers page
+- Azure: the reply waits for the voice (about 0.3 s) and the model is told which voice spoke; Hugging Face: replies at once and the note follows
+
+
 ## 1.0.3 (2026-12-06)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
