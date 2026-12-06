@@ -35,6 +35,7 @@ from reachy_mini_conversation_app.tools import core_tools
 from reachy_mini_conversation_app.config import (
     HF_LOCAL_CONNECTION_MODE,
     config,
+    backend_voice,
     get_default_voice,
     set_custom_profile,
     is_azure_connection,
@@ -505,7 +506,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
     ) -> str | None:
         """Return a backend-supported voice, optionally falling back when unsupported."""
         available_voices = get_available_voices()
-        voice_value = (voice or "").strip()
+        voice_value = backend_voice((voice or "").strip())
         if not voice_value:
             return fallback
 
@@ -579,6 +580,14 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             self._resolve_backend_voice(voice, source="requested voice", fallback=default_voice) or default_voice
         )
         self._voice_override = resolved_voice
+        if self.connection is not None and self._realtime_model is not None:
+            # OpenAI refuses a new voice once the model has spoken ("cannot_update_voice"): a new session takes it.
+            try:
+                await self._restart_session()
+                return f"Voice changed to {resolved_voice}."
+            except Exception as e:
+                logger.warning("Failed to restart the session for the voice change: %s", e)
+                return "Voice change failed. Will take effect on next connection."
         if self.connection is not None:
             try:
                 await self.connection.session.update(
@@ -669,18 +678,20 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
         if self.connection is not None:
             try:
-                await self.connection.session.update(
-                    session=RealtimeSessionCreateRequestParam(
-                        type="realtime",
-                        instructions=instructions,
-                        audio=RealtimeAudioConfigParam(
-                            output=RealtimeAudioConfigOutputParam(
-                                voice=voice,
+                # Azure (OpenAI) refuses a live voice change once the model has spoken; the restart below applies it.
+                if self._realtime_model is None:
+                    await self.connection.session.update(
+                        session=RealtimeSessionCreateRequestParam(
+                            type="realtime",
+                            instructions=instructions,
+                            audio=RealtimeAudioConfigParam(
+                                output=RealtimeAudioConfigOutputParam(
+                                    voice=voice,
+                                ),
                             ),
                         ),
-                    ),
-                )
-                logger.info("Applied personality via live update: %s", profile or "default")
+                    )
+                    logger.info("Applied personality via live update: %s", profile or "default")
             except Exception as exc:
                 logger.warning("Live update failed; will restart session: %s", exc)
 

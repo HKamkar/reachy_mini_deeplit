@@ -155,6 +155,22 @@ AZURE_AVAILABLE_VOICES: list[str] = [
     "verse",
 ]
 AZURE_DEFAULT_VOICE = "cedar"
+# The OpenAI voice that stands in for each Hugging Face voice on Azure, so a personality keeps its
+# gender and character. Genders and characters from the Qwen3-TTS model card; OpenAI voices placed
+# by their median pitch measured on gpt-realtime-2.1-mini: female shimmer 255 Hz, coral 250, sage 229,
+# marin 211; male echo 123, ash 137, cedar 157. alloy, ballad and verse (167-198 Hz) are left to
+# explicit choice, as their pitch does not settle it.
+AZURE_VOICE_FOR_HF_VOICE: dict[str, str] = {
+    "Serena": "marin",  # warm, gentle young female
+    "Vivian": "coral",  # bright, slightly edgy young female
+    "Ono_Anna": "shimmer",  # playful, light female
+    "Sohee": "sage",  # warm female, rich emotion
+    "Aiden": "cedar",  # sunny American male
+    "Ryan": "ash",  # dynamic male
+    "Dylan": "ash",  # youthful male
+    "Eric": "echo",  # lively, slightly husky male
+    "Uncle_Fu": "echo",  # seasoned male, low and mellow
+}
 CONNECTION_MODES = (HF_DEPLOYED_CONNECTION_MODE, HF_LOCAL_CONNECTION_MODE, AZURE_CONNECTION_MODE)
 
 
@@ -655,6 +671,14 @@ def get_available_voices() -> list[str]:
 def get_default_voice() -> str:
     """Return the selected backend's default voice."""
     return AZURE_DEFAULT_VOICE if is_azure_connection() else HF_DEFAULTS.voice
+
+
+def backend_voice(voice: str) -> str:
+    """Return the voice to use on the selected backend: on Azure, a Hugging Face voice's OpenAI stand-in."""
+    if not is_azure_connection():
+        return voice
+    by_lowercase = {name.lower(): stand_in for name, stand_in in AZURE_VOICE_FOR_HF_VOICE.items()}
+    return by_lowercase.get(voice.strip().lower(), voice)
 
 
 def get_speech_languages() -> tuple[SpeechLanguage, ...]:

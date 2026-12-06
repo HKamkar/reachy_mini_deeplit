@@ -157,3 +157,25 @@ def test_azure_languages_are_valid_two_letter_codes_with_native_names() -> None:
     assert all(language.native_name and not language.flag for language in config.AZURE_SPEECH_LANGUAGES)
     persian = next(language for language in config.AZURE_SPEECH_LANGUAGES if language.code == "fa")
     assert (persian.name, persian.native_name) == ("Persian", "فارسی")
+
+
+FEMALE_HF_VOICES = {"Serena", "Vivian", "Ono_Anna", "Sohee"}  # per the Qwen3-TTS model card
+FEMALE_AZURE_VOICES = {"marin", "coral", "shimmer", "sage"}  # median pitch 211-255 Hz on Azure
+
+
+def test_every_hugging_face_voice_has_an_azure_stand_in_of_the_same_gender(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A woman's voice stays a woman's voice on Azure, a man's a man's."""
+    monkeypatch.setattr(config.config, "HF_REALTIME_CONNECTION_MODE", "azure")
+
+    for hf_voice in config.HF_AVAILABLE_VOICES:
+        stand_in = config.backend_voice(hf_voice)
+        assert stand_in in config.AZURE_AVAILABLE_VOICES, hf_voice
+        assert (stand_in in FEMALE_AZURE_VOICES) == (hf_voice in FEMALE_HF_VOICES), hf_voice
+    assert config.backend_voice("serena") == "marin"  # profile files are not consistent about case
+    assert config.backend_voice("coral") == "coral"  # an OpenAI voice picked by the user is kept
+
+
+def test_hugging_face_modes_keep_their_own_voices(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stand-ins only apply on Azure."""
+    monkeypatch.setattr(config.config, "HF_REALTIME_CONNECTION_MODE", "deployed")
+    assert config.backend_voice("Serena") == "Serena"

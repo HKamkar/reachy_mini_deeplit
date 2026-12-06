@@ -2009,3 +2009,62 @@ def test_azure_session_in_farsi_tells_the_model_and_the_transcription(monkeypatc
 
     assert session["audio"]["input"]["transcription"]["language"] == "fa"
     assert "Speak only Persian, starting with your first greeting" in session["instructions"]
+
+
+@pytest.mark.parametrize("profile_dir", sorted(p for p in Path(config.PROFILES_DIRECTORY).iterdir() if p.is_dir()))
+def test_azure_gives_every_built_in_personality_a_voice_of_its_gender(monkeypatch: Any, profile_dir: Path) -> None:
+    """Queen Antennette and the other women keep a woman's voice on Azure instead of the default man's."""
+    _azure_settings(monkeypatch)
+    monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", profile_dir.name)
+    authored = next(
+        (
+            line.split("=", 1)[1].strip().strip('"')
+            for line in (profile_dir / "profile.md").read_text().splitlines()
+            if line.startswith("voice =")
+        ),
+        "Aiden",
+    )
+
+    voice = _plain_handler().get_current_voice()
+
+    assert voice in hf_mod.get_available_voices()
+    assert (voice in {"marin", "coral", "shimmer", "sage"}) == (authored in {"Serena", "Vivian", "Ono_Anna", "Sohee"})
+
+
+@pytest.mark.asyncio
+async def test_azure_voice_change_restarts_the_session(monkeypatch: Any) -> None:
+    """OpenAI refuses a new voice once the model has spoken, so Azure takes it with a new session."""
+    _azure_settings(monkeypatch)
+    handler = _plain_handler()
+    handler._realtime_model = "gpt-realtime-2.1-mini"
+    handler.connection = MagicMock()
+    handler.connection.session.update = AsyncMock()
+    restart = AsyncMock(return_value=None)
+    monkeypatch.setattr(handler, "_restart_session", restart)
+
+    result = await handler.change_voice("coral")
+
+    assert result == "Voice changed to coral."
+    assert handler.get_current_voice() == "coral"
+    restart.assert_awaited_once()
+    handler.connection.session.update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_azure_personality_switch_restarts_without_a_live_voice_update(monkeypatch: Any) -> None:
+    """A personality switch on Azure goes straight to a new session, which carries the new voice."""
+    _azure_settings(monkeypatch)
+    handler = _plain_handler()
+    handler._realtime_model = "gpt-realtime-2.1-mini"
+    handler.connection = MagicMock()
+    handler.connection.session.update = AsyncMock()
+    restart = AsyncMock(return_value=None)
+    monkeypatch.setattr(handler, "_restart_session", restart)
+    monkeypatch.setattr(hf_mod.core_tools, "initialize_tools", lambda **_kwargs: None)
+
+    result = await handler.apply_personality("queen_antennette")
+
+    assert result == "Applied personality and restarted realtime session."
+    assert handler.get_current_voice() == "marin"
+    restart.assert_awaited_once()
+    handler.connection.session.update.assert_not_awaited()

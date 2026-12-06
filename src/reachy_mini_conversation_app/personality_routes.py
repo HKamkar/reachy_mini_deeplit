@@ -10,6 +10,7 @@ from reachy_mini.apps.jsonrpc_server import JsonRpcServer
 from reachy_mini_conversation_app.config import (
     LOCKED_PROFILE,
     config,
+    backend_voice,
     get_default_voice,
     get_available_voices,
 )
@@ -151,7 +152,7 @@ class PersonalityOps:
             "instructions": profile.instructions,
             "greeting": profile.greeting or "",
             "tools_text": "".join(f"{tool_name}\n" for tool_name in enabled_tools),
-            "voice": effective_voice or get_default_voice(),
+            "voice": backend_voice(effective_voice) if effective_voice else get_default_voice(),
             "uses_default_voice": effective_voice is None,
             "available_tools": available_tools,
             "enabled_tools": enabled_tools,
