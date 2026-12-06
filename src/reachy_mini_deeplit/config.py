@@ -149,9 +149,17 @@ HF_REALTIME_SESSION_PROXY_URL = "https://pollen-robotics-reachy-mini-realtime-ur
 AZURE_CONNECTION_MODE = "azure"
 AZURE_OPENAI_ENDPOINT_ENV = "AZURE_OPENAI_ENDPOINT"
 AZURE_OPENAI_API_KEY_ENV = "AZURE_OPENAI_API_KEY"
-# The household's voice and face recognition service (services/deeplit_recognition), when one is set up.
-RECOGNITION_URL_ENV = "DEEPLIT_RECOGNITION_URL"
-RECOGNITION_API_KEY_ENV = "DEEPLIT_RECOGNITION_API_KEY"
+# Deeplit's own cloud services (services/deeplit_recognition today): one address and one key for all of them,
+# each at its own path (/v1/voiceprint, ...). The DEEPLIT_RECOGNITION_* names are 1.1.0's, still read.
+SERVICES_URL_ENV = "DEEPLIT_SERVICES_URL"
+SERVICES_API_KEY_ENV = "DEEPLIT_SERVICES_API_KEY"
+
+
+def _env_first(*names: str) -> str | None:
+    """Return the first of these environment variables that is set."""
+    return next((os.environ[name] for name in names if os.environ.get(name)), None)
+
+
 AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV = "AZURE_OPENAI_REALTIME_DEPLOYMENT"
 # The OpenAI Realtime voices, the only ones Azure OpenAI realtime offers.
 AZURE_AVAILABLE_VOICES: list[str] = [
@@ -481,9 +489,9 @@ class Config:
     HF_TOKEN = os.getenv("HF_TOKEN")  # Optional, falls back to hf auth login if not set
     AZURE_OPENAI_ENDPOINT = os.getenv(AZURE_OPENAI_ENDPOINT_ENV)
     AZURE_OPENAI_API_KEY = os.getenv(AZURE_OPENAI_API_KEY_ENV)
-    RECOGNITION_URL = os.getenv(RECOGNITION_URL_ENV)
-    RECOGNITION_API_KEY = os.getenv(RECOGNITION_API_KEY_ENV)
-    RECOGNITION_ENABLED = _env_flag("DEEPLIT_RECOGNITION_ENABLED", default=True)
+    SERVICES_URL = _env_first(SERVICES_URL_ENV, "DEEPLIT_RECOGNITION_URL")
+    SERVICES_API_KEY = _env_first(SERVICES_API_KEY_ENV, "DEEPLIT_RECOGNITION_API_KEY")
+    SPEAKERS_ENABLED = _env_flag("DEEPLIT_SPEAKERS_ENABLED", default=True)
     AZURE_OPENAI_REALTIME_DEPLOYMENT = os.getenv(AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV)
 
     logger.debug(
@@ -599,9 +607,9 @@ def refresh_runtime_config_from_env() -> None:
     config.HF_TOKEN = os.getenv("HF_TOKEN")
     config.AZURE_OPENAI_ENDPOINT = os.getenv(AZURE_OPENAI_ENDPOINT_ENV)
     config.AZURE_OPENAI_API_KEY = os.getenv(AZURE_OPENAI_API_KEY_ENV)
-    config.RECOGNITION_URL = os.getenv(RECOGNITION_URL_ENV)
-    config.RECOGNITION_API_KEY = os.getenv(RECOGNITION_API_KEY_ENV)
-    config.RECOGNITION_ENABLED = _env_flag("DEEPLIT_RECOGNITION_ENABLED", default=True)
+    config.SERVICES_URL = _env_first(SERVICES_URL_ENV, "DEEPLIT_RECOGNITION_URL")
+    config.SERVICES_API_KEY = _env_first(SERVICES_API_KEY_ENV, "DEEPLIT_RECOGNITION_API_KEY")
+    config.SPEAKERS_ENABLED = _env_flag("DEEPLIT_SPEAKERS_ENABLED", default=True)
     config.AZURE_OPENAI_REALTIME_DEPLOYMENT = os.getenv(AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV)
     config.REACHY_MINI_CUSTOM_PROFILE = LOCKED_PROFILE or os.getenv("REACHY_MINI_CUSTOM_PROFILE")
     config.MEMORY_ENABLED = _env_flag(MEMORY_ENABLED_ENV, default=True)
@@ -679,13 +687,14 @@ def resolve_instance_path(legacy: Path) -> Path:
     return target
 
 
-def has_recognition_settings() -> bool:
-    """Return whether the voice and face recognition service is set up and switched on."""
-    return bool(
-        config.RECOGNITION_ENABLED
-        and (config.RECOGNITION_URL or "").strip()
-        and (config.RECOGNITION_API_KEY or "").strip()
-    )
+def has_services_settings() -> bool:
+    """Return whether Deeplit's cloud services have an address and a key."""
+    return bool((config.SERVICES_URL or "").strip() and (config.SERVICES_API_KEY or "").strip())
+
+
+def speakers_active() -> bool:
+    """Return whether the robot tells voices apart: switched on, with the services set up."""
+    return bool(config.SPEAKERS_ENABLED) and has_services_settings()
 
 
 def is_azure_connection() -> bool:

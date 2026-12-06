@@ -58,6 +58,7 @@ from reachy_mini_deeplit.settings_store import (
 )
 from reachy_mini_deeplit.speaker_routes import register_speaker_methods
 from reachy_mini_deeplit.language_routes import LanguageScope, register_language_methods
+from reachy_mini_deeplit.services_routes import register_services_methods
 from reachy_mini_deeplit.startup_settings import read_startup_settings, write_startup_settings
 from reachy_mini_deeplit.tools.core_tools import ToolDependencies, initialize_tools
 from reachy_mini_deeplit.nfc_daemon_client import NO_BOARD
@@ -180,6 +181,8 @@ class LocalStream:
         # This run's final transcripts and latencies, replayed by conversation.history so a page
         # opened mid-conversation shows earlier turns. In memory only: gone when the app stops.
         self._conversation_history: deque[dict[str, object]] = deque(maxlen=CONVERSATION_HISTORY_LIMIT)
+        # The personality whose conversation the history (and the open panels) show.
+        self._history_personality: str | None = None
         # Seeded from the wall clock so a restarted app's events sort after those an open page has seen.
         self._conversation_seq = itertools.count(int(time.time() * 1000))
         # Per-role throttle timestamps for conversation.level (orb audio meter).
@@ -216,16 +219,39 @@ class LocalStream:
             latency_setter(self._dispatch_latency)
 
         self.handler.set_vad_observer(self._dispatch_vad)
+        session_setter = getattr(self.handler, "set_session_observer", None)
+        if callable(session_setter):
+            session_setter(self._on_session_opened)
+
+    def _on_session_opened(self, personality: str) -> bool:
+        """Start the conversation panel over when a session opens for another personality.
+
+        Return whether the session should show that personality's saved turns: yes when the panel was just
+        cleared (or is new), no on a reconnect of the personality it already shows.
+        """
+        if personality == self._history_personality:
+            return False
+        had_conversation = self._history_personality is not None
+        self._history_personality = personality
+        if had_conversation:
+            self._conversation_history.clear()
+            if self._rpc is not None:
+                self._rpc.broadcast_threadsafe("conversation.cleared", {"profile": personality})
+        return True
 
     def _dispatch_vad(self, status: VADStatus) -> None:
         if self._rpc is not None:
             self._rpc.broadcast_threadsafe("conversation.vad", dict(status))
 
-    def _dispatch_transcript(self, role: str, text: str, final: bool, speaker: str | None = None) -> None:
+    def _dispatch_transcript(
+        self, role: str, text: str, final: bool, speaker: str | None = None, speaker_reason: str | None = None
+    ) -> None:
         """Push a conversation.transcript notification, recording final ones in the history."""
         params: dict[str, object] = {"role": role, "text": text, "final": final}
         if speaker:
             params["speaker"] = speaker
+        if speaker_reason:
+            params["speaker_reason"] = speaker_reason
         if final:
             self._publish_conversation_event("conversation.transcript", params)
         elif self._rpc is not None:
@@ -269,6 +295,7 @@ class LocalStream:
     # Transcript text is delivered separately via the transcript observer.
     _REASON_TO_TURN = {
         "user_speech_started": "listening",
+        "user_speaking": "listening",
         "user_transcription_delta": "listening",
         "user_speech_stopped": "thinking",
         "user_transcription_completed": "thinking",
@@ -276,6 +303,7 @@ class LocalStream:
         "tool_call_received": "thinking",
         "tool_result_ready": "thinking",
         "assistant_audio_delta": "speaking",
+        "assistant_speaking": "speaking",
         "assistant_transcript_done": "ready",
     }
 
@@ -926,6 +954,7 @@ class LocalStream:
             logger.exception("Failed to register memory methods; memory settings will be unavailable")
 
         try:
+            register_services_methods(rpc, instance_path=self._instance_path, restart=self.request_backend_restart)
             register_speaker_methods(
                 rpc,
                 instance_path=self._instance_path,
@@ -933,7 +962,7 @@ class LocalStream:
                 restart=self.request_backend_restart,
             )
         except Exception:
-            logger.exception("Failed to register speaker methods; the Speakers page will be unavailable")
+            logger.exception("Failed to register services and speaker methods; those pages will be unavailable")
 
         try:
             register_language_methods(rpc, set_language=self._set_language)

@@ -149,11 +149,16 @@ export const clearMemoryFacts = (scope) => rpcCall("memory.clear", { scope });
 export const forgetConversation = (scope) => rpcCall("memory.forget_conversation", { scope });
 export const getMicState = () => rpcCall("conversation.mic", {});
 
+// Deeplit's own cloud services: one address and one key for all of them (Settings).
+export const getServicesConfig = () => rpcCall("services.config");
+export const setServicesConfig = (changes) => rpcCall("services.set_config", changes);
+export const checkServices = () => rpcCall("services.check", {}, { timeoutMs: 20000 });
+
 // Telling the voices in the room apart, with the voice-print service.
 export const getSpeakersConfig = () => rpcCall("speakers.config");
-export const setSpeakersConfig = (changes) => rpcCall("speakers.set_config", changes);
-export const checkSpeakersService = () => rpcCall("speakers.check", {}, { timeoutMs: 20000 });
+export const setSpeakersEnabled = (enabled) => rpcCall("speakers.set_config", { enabled });
 export const resetSpeakers = () => rpcCall("speakers.reset");
+export const getRecentSpeakers = () => rpcCall("speakers.recent");
 export const setMicMuted = (muted) => rpcCall("conversation.mic", { muted });
 
 export const listVoices = () => rpcCall("voices.list");

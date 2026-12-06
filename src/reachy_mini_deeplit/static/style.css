@@ -1216,6 +1216,12 @@ button {
   margin-bottom: 0.15rem;
 }
 
+.talk-log__speaker--unknown {
+  font-weight: 400;
+  font-style: italic;
+  opacity: 0.7;
+}
+
 .talk-log__row--user.is-partial {
   color: var(--text-muted);
   font-style: italic;
@@ -1724,6 +1730,19 @@ button {
 
   .settings-toolset-actions .btn {
     width: 100%;
+  }
+}
+
+/* Three labelled header buttons (Tools, Memory, Speakers) do not fit a narrow panel, such as the one Reachy
+   Mini Control shows the app in: there they become icons, like the conversation and settings buttons. */
+@media (max-width: 640px) {
+  .app-shell__tools {
+    width: 38px;
+    padding: 0;
+  }
+
+  .app-shell__tools > span {
+    display: none;
   }
 }
 
@@ -2263,4 +2282,23 @@ button {
   margin: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   overflow-wrap: anywhere;
+}
+
+/* Speakers view: the last turns' results. */
+.speakers-recent {
+  overflow-x: auto;
+}
+
+.speakers-recent__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.speakers-recent__table th,
+.speakers-recent__table td {
+  text-align: left;
+  padding: 0.3rem 0.5rem;
+  border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.2));
+  white-space: nowrap;
 }

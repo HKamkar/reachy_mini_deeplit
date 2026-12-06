@@ -50,9 +50,9 @@ class AppSettings:
     azure_endpoint: str | None = None
     azure_deployment: str | None = None
     azure_api_key: str | None = None
-    recognition_url: str | None = None
-    recognition_api_key: str | None = None
-    recognition_enabled: bool | None = None
+    services_url: str | None = None
+    services_api_key: str | None = None
+    speakers_enabled: bool | None = None
 
 
 def _settings_path(instance_path: str | Path | None) -> Path | None:
@@ -118,9 +118,12 @@ def _read_unlocked(path: Path | None) -> AppSettings:
         azure_endpoint=_text(payload, "azure_endpoint"),
         azure_deployment=_text(payload, "azure_deployment"),
         azure_api_key=_text(payload, "azure_api_key"),
-        recognition_url=_text(payload, "recognition_url"),
-        recognition_api_key=_text(payload, "recognition_api_key"),
-        recognition_enabled=_flag(payload, "recognition_enabled"),
+        # 1.1.0 saved these under recognition_*; the next save writes them under the new names.
+        services_url=_text(payload, "services_url") or _text(payload, "recognition_url"),
+        services_api_key=_text(payload, "services_api_key") or _text(payload, "recognition_api_key"),
+        speakers_enabled=_flag(payload, "speakers_enabled")
+        if _flag(payload, "speakers_enabled") is not None
+        else _flag(payload, "recognition_enabled"),
     )
 
 
@@ -143,7 +146,7 @@ def update_settings(instance_path: str | Path | None, changes: AppSettings) -> A
         payload: dict[str, Any] = {"version": SETTINGS_VERSION}
         payload.update({name: value for name, value in asdict(merged).items() if value is not None})
         temporary = path.with_suffix(f"{path.suffix}.tmp")
-        # The file can hold the Azure OpenAI and recognition keys: readable by its owner only, from the moment it exists.
+        # The file can hold the Azure OpenAI and Deeplit services keys: readable by its owner only, from the moment it exists.
         descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(f"{json.dumps(payload, indent=2, sort_keys=True)}\n")
@@ -183,12 +186,12 @@ def apply_settings_to_runtime(settings: AppSettings) -> None:
         config.AZURE_OPENAI_REALTIME_DEPLOYMENT = settings.azure_deployment
     if settings.azure_api_key is not None:
         config.AZURE_OPENAI_API_KEY = settings.azure_api_key
-    if settings.recognition_url is not None:
-        config.RECOGNITION_URL = settings.recognition_url
-    if settings.recognition_api_key is not None:
-        config.RECOGNITION_API_KEY = settings.recognition_api_key
-    if settings.recognition_enabled is not None:
-        config.RECOGNITION_ENABLED = settings.recognition_enabled
+    if settings.services_url is not None:
+        config.SERVICES_URL = settings.services_url
+    if settings.services_api_key is not None:
+        config.SERVICES_API_KEY = settings.services_api_key
+    if settings.speakers_enabled is not None:
+        config.SPEAKERS_ENABLED = settings.speakers_enabled
 
 
 def load_settings_into_runtime(instance_path: str | Path | None) -> AppSettings:

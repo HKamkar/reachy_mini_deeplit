@@ -10,6 +10,7 @@ import { GLOW_BY_STATE, ORB_STATES } from "./constants.js";
 export function mapActivityToState(reason) {
   switch (reason) {
     case "user_speech_started":
+    case "user_speaking":
     case "user_transcription_delta":
       return ORB_STATES.LISTENING;
 
@@ -21,6 +22,7 @@ export function mapActivityToState(reason) {
       return ORB_STATES.THINKING;
 
     case "assistant_audio_delta":
+    case "assistant_speaking":
       return ORB_STATES.SPEAKING;
 
     case "assistant_transcript_done":

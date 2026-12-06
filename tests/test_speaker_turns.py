@@ -22,23 +22,24 @@ from reachy_mini_deeplit.huggingface_realtime import HuggingFaceRealtimeHandler
 
 @pytest.fixture(autouse=True)
 def _keep_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("RECOGNITION_URL", "RECOGNITION_API_KEY", "RECOGNITION_ENABLED", "MEMORY_ENABLED"):
+    for name in ("SERVICES_URL", "SERVICES_API_KEY", "SPEAKERS_ENABLED", "MEMORY_ENABLED"):
         monkeypatch.setattr(config, name, getattr(config, name))
 
 
 class FakePrints:
     """Stands in for the voice-print service: hands out the given prints in order."""
 
-    def __init__(self, *prints: np.ndarray | None, delay: float = 0.0) -> None:
-        """Answer each call with the next print after ``delay`` seconds."""
-        self.prints, self.delay = list(prints), delay
+    def __init__(self, *prints: np.ndarray | None, delay: float = 0.0, seconds: float = 2.0) -> None:
+        """Answer each call with the next print (and ``seconds`` of speech) after ``delay`` seconds."""
+        self.prints, self.delay, self.seconds = list(prints), delay, seconds
         self.sent: list[bytes] = []
 
-    async def voiceprint(self, audio_wav: bytes) -> np.ndarray | None:
+    async def voiceprint(self, audio_wav: bytes) -> tuple[np.ndarray | None, float]:
         """Record the turn's audio and answer."""
         self.sent.append(audio_wav)
         await asyncio.sleep(self.delay)
-        return self.prints.pop(0)
+        print_ = self.prints.pop(0)
+        return print_, self.seconds if print_ is not None else 0.3
 
 
 VOICE_A = np.array([1.0, 0.0, 0.0], dtype=np.float32)
@@ -153,7 +154,7 @@ async def test_azure_reply_goes_ahead_when_the_service_is_down() -> None:
     """A failed voice print costs the number, never the reply."""
     handler = _handler(azure=True)
 
-    async def down(_audio: bytes) -> np.ndarray:
+    async def down(_audio: bytes) -> tuple[np.ndarray, float]:
         raise hf_mod.RecognitionError("the voice-print service could not be reached")
 
     handler._recognition.voiceprint = down
@@ -198,7 +199,7 @@ async def test_the_users_line_shows_the_voice_but_the_saved_turn_does_not(monkey
     await handler._queue_user_turn("item-1", "Salam Reachy", 1)
     await asyncio.gather(*handler._background_tasks)
 
-    assert shown == [("user", "Salam Reachy", True, "Speaker 1")]
+    assert shown == [("user", "Salam Reachy", True, "Speaker 1", None)]
     assert [turn.text for turn in saved_turns(None, "default")] == ["Salam Reachy"]
 
 
@@ -232,35 +233,66 @@ def _speaker_rpc(tmp_path: Path, handler: Any = None) -> Any:
 
 
 @pytest.mark.asyncio
-async def test_saving_the_service_settings_persists_them_and_restarts_the_conversation(tmp_path: Path) -> None:
-    """The reply timing depends on it, so the session reopens; the key is never sent back to the page."""
+async def test_the_speakers_switch_restarts_the_conversation_only_when_it_changes_anything(tmp_path: Path) -> None:
+    """On with the services set: the session reopens to wait for voices; on without them: nothing to restart."""
+    config.SERVICES_URL, config.SERVICES_API_KEY, config.SPEAKERS_ENABLED = None, None, False
     methods, restart = _speaker_rpc(tmp_path)
 
-    result = await methods["speakers.set_config"](
-        {"url": "https://rec.example/", "api_key": "k" * 32, "enabled": True}
-    )
+    assert await methods["speakers.set_config"]({"enabled": True}) == {
+        "enabled": True,
+        "services_ready": False,
+        "active": False,
+    }
+    restart.assert_not_awaited()
 
-    assert result == {"url": "https://rec.example", "has_api_key": True, "enabled": True, "active": True}
+    config.SERVICES_URL, config.SERVICES_API_KEY = "https://rec.example", "k" * 32
+    config.SPEAKERS_ENABLED = False
+    result = await methods["speakers.set_config"]({"enabled": True})
+    assert result["active"] is True
     restart.assert_awaited_once()
-    assert '"recognition_api_key"' in (tmp_path / "settings.json").read_text()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("params", [{"url": "http://plain"}, {"api_key": "short"}, {"enabled": "yes"}])
-async def test_bad_service_settings_are_refused(tmp_path: Path, params: dict[str, Any]) -> None:
-    """Only https addresses, real keys and true/false."""
-    methods, _ = _speaker_rpc(tmp_path)
     with pytest.raises(routes_mod.JsonRpcError):
-        await methods["speakers.set_config"](params)
+        await methods["speakers.set_config"]({"enabled": "yes"})
+
+
+def _services_rpc(tmp_path: Path) -> Any:
+    import reachy_mini_deeplit.services_routes as services_mod
+
+    rpc = FakeRpc()
+    restart = AsyncMock()
+    services_mod.register_services_methods(rpc, instance_path=tmp_path, restart=restart)
+    return rpc.methods, restart, services_mod
 
 
 @pytest.mark.asyncio
-async def test_check_needs_the_service_set_up(tmp_path: Path) -> None:
-    """Without an address and key the page says what to do."""
-    config.RECOGNITION_URL, config.RECOGNITION_API_KEY = None, None
-    methods, _ = _speaker_rpc(tmp_path)
-    with pytest.raises(routes_mod.JsonRpcError, match="Set the service"):
-        await methods["speakers.check"]({})
+async def test_one_address_and_key_for_all_services_saved_from_settings(tmp_path: Path) -> None:
+    """Saved privately; the key never goes back to the page; the conversation reopens when voices are on."""
+    config.SPEAKERS_ENABLED = True
+    methods, restart, _ = _services_rpc(tmp_path)
+
+    result = await methods["services.set_config"]({"url": "https://svc.example/", "api_key": "k" * 32})
+
+    assert result == {"url": "https://svc.example", "has_api_key": True, "ready": True}
+    restart.assert_awaited_once()
+    saved = (tmp_path / "settings.json").read_text()
+    assert '"services_api_key"' in saved and (tmp_path / "settings.json").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("params", [{"url": "http://plain"}, {"api_key": "short"}])
+async def test_bad_services_settings_are_refused(tmp_path: Path, params: dict[str, Any]) -> None:
+    """Only https addresses and real keys."""
+    methods, _, services_mod = _services_rpc(tmp_path)
+    with pytest.raises(services_mod.JsonRpcError):
+        await methods["services.set_config"](params)
+
+
+@pytest.mark.asyncio
+async def test_check_needs_the_services_set_up(tmp_path: Path) -> None:
+    """Without an address and key Settings says what to do."""
+    config.SERVICES_URL, config.SERVICES_API_KEY = None, None
+    methods, _, services_mod = _services_rpc(tmp_path)
+    with pytest.raises(services_mod.JsonRpcError, match="Set the services"):
+        await methods["services.check"]({})
 
 
 @pytest.mark.asyncio
@@ -285,3 +317,133 @@ async def test_every_microphone_frame_reaches_the_turn_audio_even_when_the_resam
 
     assert handler._mic_ring.total == 640
     assert handler.connection.input_audio_buffer.append.await_count == 1
+
+
+# ---- the page's status on Azure
+def _recording_activity(handler: Any) -> list[str]:
+    seen: list[str] = []
+    handler.set_activity_observer(seen.append)
+    return seen
+
+
+def test_status_says_listening_for_as_long_as_someone_speaks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No partial transcripts on Azure: the app repeats "user_speaking" while speech lasts, at most every 0.5 s."""
+    handler = _handler(azure=True)
+    seen = _recording_activity(handler)
+    clock = iter([10.0, 10.2, 10.6, 11.2])
+    monkeypatch.setattr(hf_mod.time, "monotonic", lambda: next(clock))
+    handler._server_speech = True
+
+    for _ in range(4):
+        handler._beat_status()
+
+    assert seen == ["user_speaking", "user_speaking", "user_speaking"]
+
+
+def test_status_says_speaking_until_the_reply_has_played_not_when_azure_finished_writing_it() -> None:
+    """The robot's own voice on its microphone is not someone speaking."""
+    handler = _handler(azure=True)
+    seen = _recording_activity(handler)
+    handler._reply_audio_ends_at = hf_mod.time.monotonic() + 5.0
+    handler._local_speech = True  # its own voice, heard by the local detector
+
+    handler._beat_status()
+
+    assert seen == ["assistant_speaking"]
+
+
+@pytest.mark.asyncio
+async def test_reply_done_waits_for_the_audio_and_an_interruption_cancels_it() -> None:
+    """Send "done" once the audio has played: earlier, the page would show Ready while the robot still talks."""
+    handler = _handler(azure=True)
+    seen = _recording_activity(handler)
+    handler._reply_audio_ends_at = hf_mod.time.monotonic() + 0.05
+    handler._mark_reply_done_when_played()
+    assert seen == []
+    await asyncio.sleep(0.1)
+    assert seen == ["assistant_transcript_done"]
+
+    seen.clear()
+    handler._reply_audio_ends_at = hf_mod.time.monotonic() + 0.05
+    handler._mark_reply_done_when_played()
+    await handler._interrupt_playback()
+    await asyncio.sleep(0.1)
+    assert "assistant_transcript_done" not in seen
+
+
+@pytest.mark.asyncio
+async def test_the_users_late_words_do_not_put_the_page_back_on_thinking() -> None:
+    """Azure's written-down words arrive about a second late, often while the robot already answers."""
+    handler = _handler(azure=True)
+    seen = _recording_activity(handler)
+
+    await handler._take_user_text("item-1", "Salam")
+
+    assert "user_transcription_completed" not in seen and "user_text_received" in seen
+
+
+@pytest.mark.asyncio
+async def test_a_line_without_a_number_says_why() -> None:
+    """Too little speech: the Talk view shows the reason instead of a speaker, and the page's list keeps it."""
+    handler = _handler(azure=True, prints=FakePrints(None))
+    shown: list[tuple[Any, ...]] = []
+    handler.set_transcript_observer(lambda *args: shown.append(args))
+    _speak(handler, 2.0)
+    handler._start_identify("item-1")
+
+    await handler._queue_user_turn("item-1", "Bale", 1)
+    await asyncio.gather(*handler._background_tasks)
+
+    assert shown == [("user", "Bale", True, None, "too little speech to tell")]
+    turn = handler.voices_report()["turns"][0]
+    assert (turn["label"], turn["reason"], turn["speech_seconds"]) == (None, "too little speech to tell", 0.3)
+
+
+@pytest.mark.asyncio
+async def test_recent_turns_keep_numbers_only_newest_first_and_start_over_clears_them() -> None:
+    """The Speakers page's list: label, closeness, lead and speech length; no words, no sound."""
+    handler = _handler(azure=True, prints=FakePrints(VOICE_A, VOICE_B))
+    for item in ("t1", "t2"):
+        _speak(handler, 2.0)
+        handler._start_identify(item)
+        await handler._speaker_tasks[item]
+
+    report = handler.voices_report()
+
+    assert [voice["number"] for voice in report["voices"]] == [1, 2]
+    assert [turn["label"] for turn in report["turns"]] == ["Speaker 2", "Speaker 1"]
+    assert set(report["turns"][0]) == {"at", "label", "new", "reason", "score", "lead", "speech_seconds"}
+    handler.reset_voices()
+    assert handler.voices_report() == {"voices": [], "turns": []}
+
+
+@pytest.mark.asyncio
+async def test_the_speakers_page_reads_the_recent_turns(tmp_path: Path) -> None:
+    """speakers.recent hands over the handler's report, or an empty one with no conversation running."""
+    handler = MagicMock()
+    handler.voices_report.return_value = {"voices": [{"number": 1, "turns": 3}], "turns": []}
+    methods, _ = _speaker_rpc(tmp_path, handler)
+    assert await methods["speakers.recent"]({}) == {"voices": [{"number": 1, "turns": 3}], "turns": []}
+    methods, _ = _speaker_rpc(tmp_path, None)
+    assert await methods["speakers.recent"]({}) == {"voices": [], "turns": []}
+
+
+# ---- the conversation panel follows the personality
+@pytest.mark.asyncio
+async def test_saved_turns_are_shown_as_the_console_decides() -> None:
+    """The console says whether the panel needs the personality's saved turns (yes after a switch, no on a reconnect)."""
+    from reachy_mini_deeplit.conversation_store import append_turn
+
+    config.MEMORY_ENABLED = True
+    append_turn(None, "default", "user", "From before", at=1)
+    handler = _handler(azure=True)
+    handler._session_scope = "default"
+    shown: list[tuple[Any, ...]] = []
+    handler.set_transcript_observer(lambda *args: shown.append(args))
+    conn = MagicMock()
+    conn.conversation.item.create = AsyncMock()
+
+    await handler._replay_conversation(conn, show=False)
+    assert shown == []
+    await handler._replay_conversation(conn, show=True)
+    assert shown == [("user", "From before", True)]

@@ -199,6 +199,10 @@ The `azure` mode replaces the Hugging Face backend with a speech-to-speech model
 
 ### Telling voices apart
 
+Works with both backends. Memory works with both too, with one difference: the facts the robot remembers go into
+the prompt on Azure and on the Hugging Face servers, but saved conversations (the last turns and their summary) are
+kept and replayed on Azure only.
+
 With 2 or 3 people in the room, the robot can tell their voices apart ("Speaker 1", "Speaker 2"), so it knows who
 said what. It does not know who anyone is: there are no names and no enrolment.
 
@@ -207,7 +211,14 @@ said what. It does not know who anyone is: there are no names and no enrolment.
   which runs on Azure Container Apps. It answers with a voice print (3D-Speaker CAM++). The app compares it with
   the voices heard so far: close to one of them (cosine 0.50 or more, leading the next by 0.05), it is that
   speaker; far from all of them (under 0.45), it is the next new speaker, up to 4; in between, nobody is sure and
-  no number is shown. A turn with under 1 s of speech gets no number.
+  no number is shown. A turn with 0.6-1 s of speech may only join a voice already heard, when clearly close (0.45 or
+  more) and clearly ahead of the others (by 0.15), and never starts a new one; under 0.6 s it gets no number.
+  Speech is measured against the turn's own background, so a quiet or distant voice still counts (a fixed loudness
+  gate counted no speech at -55 dBFS).
+- **Why a line has no number.** The Talk view says it in place of the speaker: too little speech, too short to be
+  sure, not sure who, 4 voices heard already, or the service unavailable or too slow. The Speakers page lists the
+  last 20 turns with their result, closeness, lead and length of speech (numbers only), to set the thresholds for a
+  room.
 - **What the model hears.** A short system note after the user's words: "Speaker 2 is speaking." (with "a voice
   not heard before" the first time). The prompt tells it to keep people apart and never call anyone by a number.
 - **Azure** waits for the voice before it replies: the session turns off the server's own replies
@@ -220,9 +231,11 @@ said what. It does not know who anyone is: there are no names and no enrolment.
   numbers: they only hold for the voices heard in this run of the app.
 - **Privacy.** The service keeps nothing and logs no audio. The app keeps the voice prints in memory only and
   forgets them when it restarts, on **Start over**, or after 30 minutes without speech.
-- **Settings**: the **Speakers** page (header button): the service address, its API key and an on/off switch
-  (saved in `settings.json`, readable by the owner only; `DEEPLIT_RECOGNITION_URL` and
-  `DEEPLIT_RECOGNITION_API_KEY` in the `.env` as starting values). Saving restarts the conversation.
+- **Settings**: **Settings → Deeplit services** holds one address and one API key for all of Deeplit's own cloud
+  services (saved in `settings.json`, readable by the owner only; `DEEPLIT_SERVICES_URL` and
+  `DEEPLIT_SERVICES_API_KEY` in the `.env` as starting values; 1.1.0's `recognition_*` settings carry over). Each
+  service is a path under that address (`/v1/voiceprint`), so a new service needs no new setting. The **Speakers**
+  page (header button) has the on/off switch, **Start over** and the recent turns. Changes restart the conversation.
 - **Tested** live from a computer with synthetic voices on gpt-realtime-2.1 and on Pollen's Hugging Face server:
   one voice, a second voice, the first again were Speaker 1, a new Speaker 2 and Speaker 1 on both. With 3
   synthetic voices about 1 turn in 8 went to the wrong number, so real voices in your room are the real test.

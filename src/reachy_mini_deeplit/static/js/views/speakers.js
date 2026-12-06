@@ -1,31 +1,25 @@
 /** Speakers view: tell the voices in the room apart ("Speaker 1", "Speaker 2"), with the voice-print service. */
 
-import { checkSpeakersService, describeError, getSpeakersConfig, resetSpeakers, setSpeakersConfig } from "../api.js";
+import { describeError, getRecentSpeakers, getSpeakersConfig, resetSpeakers, setSpeakersEnabled } from "../api.js";
+import { ROUTES } from "../constants.js";
 import { h } from "../ui.js";
 
 export async function mountSpeakersView({ outlet }) {
   let config = null;
 
-  const urlInput = h("input", {
-    class: "settings-input",
-    type: "url",
-    name: "speakers_url",
-    placeholder: "https://…azurecontainerapps.io",
-    autocomplete: "off",
-    spellcheck: "false",
-  });
-  const keyInput = h("input", {
-    class: "settings-input",
-    type: "password",
-    name: "speakers_api_key",
-    autocomplete: "off",
-    placeholder: "API key",
-  });
   const enabledInput = h("input", { type: "checkbox", name: "speakers_enabled" });
-  const saveButton = h("button", { type: "button", class: "btn btn--primary" }, "Save");
-  const checkButton = h("button", { type: "button", class: "btn btn--secondary" }, "Check connection");
+  const servicesHint = h(
+    "p",
+    { class: "settings-hint", hidden: true },
+    "Set the Deeplit services address and API key in ",
+    h("a", { href: ROUTES.SETTINGS }, "Settings"),
+    " first."
+  );
   const resetButton = h("button", { type: "button", class: "btn btn--secondary" }, "Start over");
   const status = h("p", { class: "settings-status", role: "status", "aria-live": "polite" });
+  const refreshButton = h("button", { type: "button", class: "btn btn--secondary" }, "Refresh");
+  const voicesLine = h("p", { class: "settings-hint" });
+  const recentBody = h("tbody");
 
   outlet.replaceChildren(
     h(
@@ -44,9 +38,7 @@ export async function mountSpeakersView({ outlet }) {
       h(
         "section",
         { class: "settings-section" },
-        h("h2", { class: "settings-section-title" }, "Voice-print service"),
-        h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "Address"), urlInput),
-        h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "API key"), keyInput),
+        h("h2", { class: "settings-section-title" }, "Telling voices apart"),
         h(
           "label",
           { class: "settings-toggle" },
@@ -61,12 +53,11 @@ export async function mountSpeakersView({ outlet }) {
         h(
           "p",
           { class: "settings-hint" },
-          "After each turn the robot sends that turn's sound to this service and gets back a voice print. It " +
-            'groups the prints itself: a new voice becomes "Speaker 2", "Speaker 3". The service keeps nothing; ' +
-            "the robot keeps the voices in memory only and forgets them when the app restarts. On Azure the robot " +
-            "waits for the voice before it answers (a fraction of a second)."
+          "After each turn the robot sends that turn's sound to Deeplit's voice-print service and groups the " +
+            'prints itself: a new voice becomes "Speaker 2", "Speaker 3". The service keeps nothing; the robot keeps ' +
+            "the voices in memory only. On Azure the robot waits for the voice before it answers (a fraction of a second)."
         ),
-        h("div", { class: "settings-actions" }, saveButton, checkButton),
+        servicesHint,
         status
       ),
       h(
@@ -80,6 +71,34 @@ export async function mountSpeakersView({ outlet }) {
             "itself after 30 minutes without speech."
         ),
         h("div", { class: "settings-actions" }, resetButton)
+      ),
+      h(
+        "section",
+        { class: "settings-section" },
+        h("h2", { class: "settings-section-title" }, "Recent turns"),
+        h(
+          "p",
+          { class: "settings-hint" },
+          "What the robot decided for the last turns, newest first: numbers only, no words or sound. Closeness is " +
+            "how near the turn's voice came to the nearest voice heard (1 is identical); lead is how far ahead of the " +
+            "next voice. These numbers help set the thresholds for the voices in this room."
+        ),
+        voicesLine,
+        h(
+          "div",
+          { class: "speakers-recent" },
+          h(
+            "table",
+            { class: "speakers-recent__table" },
+            h(
+              "thead",
+              {},
+              h("tr", {}, ...["Time", "Result", "Closeness", "Lead", "Speech"].map((title) => h("th", {}, title)))
+            ),
+            recentBody
+          )
+        ),
+        h("div", { class: "settings-actions" }, refreshButton)
       )
     )
   );
@@ -90,38 +109,58 @@ export async function mountSpeakersView({ outlet }) {
   }
 
   function render() {
-    urlInput.value = config?.url || "";
-    keyInput.value = "";
-    keyInput.placeholder = config?.has_api_key ? "Saved (type to replace)" : "API key";
     enabledInput.checked = Boolean(config?.enabled);
+    servicesHint.hidden = Boolean(config?.services_ready);
   }
 
-  saveButton.addEventListener("click", async () => {
-    const changes = { enabled: enabledInput.checked };
-    if (urlInput.value.trim()) changes.url = urlInput.value.trim();
-    if (keyInput.value.trim()) changes.api_key = keyInput.value.trim();
+  enabledInput.addEventListener("change", async () => {
     try {
-      config = await setSpeakersConfig(changes);
+      config = await setSpeakersEnabled(enabledInput.checked);
       render();
-      say(config.active ? "Saved. The conversation restarts to use it." : "Saved.");
+      say(config.active ? "On. The conversation restarts to use it." : enabledInput.checked ? "On, once the services are set." : "Off.");
     } catch (error) {
+      enabledInput.checked = !enabledInput.checked;
       say(`Failed: ${describeError(error)}`, true);
     }
   });
 
-  checkButton.addEventListener("click", async () => {
+  function fmt(value, digits = 2) {
+    return value == null ? "-" : Number(value).toFixed(digits);
+  }
+
+  async function refreshRecent() {
     try {
-      await checkSpeakersService();
-      say("Connected.");
+      const { voices, turns } = await getRecentSpeakers();
+      voicesLine.textContent = voices.length
+        ? `Voices heard: ${voices.map((voice) => `Speaker ${voice.number} (${voice.turns} turns)`).join(", ")}.`
+        : "No voices heard yet.";
+      recentBody.replaceChildren(
+        ...(turns.length
+          ? turns.map((turn) =>
+              h(
+                "tr",
+                {},
+                h("td", {}, new Date(turn.at).toLocaleTimeString()),
+                h("td", {}, turn.label ? `${turn.label}${turn.new ? " (new)" : ""}` : `none: ${turn.reason || "?"}`),
+                h("td", {}, fmt(turn.score)),
+                h("td", {}, fmt(turn.lead)),
+                h("td", {}, turn.speech_seconds == null ? "-" : `${fmt(turn.speech_seconds, 1)} s`)
+              )
+            )
+          : [h("tr", {}, h("td", { colspan: "5" }, "No turns yet."))])
+      );
     } catch (error) {
-      say(`Not connected: ${describeError(error)}`, true);
+      say(`Could not load recent turns: ${describeError(error)}`, true);
     }
-  });
+  }
+
+  refreshButton.addEventListener("click", refreshRecent);
 
   resetButton.addEventListener("click", async () => {
     try {
       await resetSpeakers();
       say("Voices forgotten: the next voice is Speaker 1.");
+      await refreshRecent();
     } catch (error) {
       say(`Failed: ${describeError(error)}`, true);
     }
@@ -130,6 +169,7 @@ export async function mountSpeakersView({ outlet }) {
   try {
     config = await getSpeakersConfig();
     render();
+    await refreshRecent();
   } catch (error) {
     say(`Could not load the settings: ${describeError(error)}`, true);
   }

@@ -12,6 +12,9 @@ import {
   setGesturesEnabled,
   setGesturesLevel,
   untilReady,
+  checkServices,
+  getServicesConfig,
+  setServicesConfig,
 } from "../api.js";
 import { SHOW_LATENCIES_KEY } from "../constants.js";
 import { h } from "../ui.js";
@@ -47,6 +50,7 @@ export async function mountSettingsView({ outlet, signal, navigate }) {
       ]),
   });
   const voiceSection = buildVoiceSection();
+  const servicesSection = buildServicesSection();
   const statusSection = buildStatusSection({ navigate });
   const speechSection = buildSpeechSection();
   const movementSection = buildMovementSection();
@@ -62,6 +66,7 @@ export async function mountSettingsView({ outlet, signal, navigate }) {
       h("p", { class: "view-subtitle" }, "Connection, voice, speech behavior, movement, and runtime state for Reachy Mini.")
     ),
     connectionSection.element,
+    servicesSection,
     voiceSection.element,
     speechSection.element,
     movementSection.element,
@@ -537,6 +542,80 @@ function buildMovementSection() {
       expressiveness.disabled = !gestures.checked;
     },
   };
+}
+
+function buildServicesSection() {
+  const urlInput = h("input", {
+    class: "settings-input",
+    type: "url",
+    name: "services_url",
+    placeholder: "https://…azurecontainerapps.io",
+    autocomplete: "off",
+    spellcheck: "false",
+  });
+  const keyInput = h("input", {
+    class: "settings-input",
+    type: "password",
+    name: "services_api_key",
+    autocomplete: "off",
+    placeholder: "API key",
+  });
+  const saveButton = h("button", { type: "button", class: "btn btn--primary" }, "Save");
+  const checkButton = h("button", { type: "button", class: "btn btn--secondary" }, "Check connection");
+  const status = h("p", { class: "settings-status", role: "status", "aria-live": "polite" });
+
+  function say(message, isError = false) {
+    status.textContent = message;
+    status.classList.toggle("is-error", isError);
+  }
+
+  function render(config) {
+    urlInput.value = config?.url || "";
+    keyInput.value = "";
+    keyInput.placeholder = config?.has_api_key ? "Saved (type to replace)" : "API key";
+  }
+
+  saveButton.addEventListener("click", async () => {
+    const changes = {};
+    if (urlInput.value.trim()) changes.url = urlInput.value.trim();
+    if (keyInput.value.trim()) changes.api_key = keyInput.value.trim();
+    if (!Object.keys(changes).length) return say("Nothing to save.");
+    try {
+      render(await setServicesConfig(changes));
+      say("Saved.");
+    } catch (error) {
+      say(`Failed: ${describeError(error)}`, true);
+    }
+  });
+
+  checkButton.addEventListener("click", async () => {
+    try {
+      await checkServices();
+      say("Connected.");
+    } catch (error) {
+      say(`Not connected: ${describeError(error)}`, true);
+    }
+  });
+
+  getServicesConfig()
+    .then(render)
+    .catch((error) => say(`Could not load: ${describeError(error)}`, true));
+
+  return h(
+    "section",
+    { class: "settings-section" },
+    h("h2", { class: "settings-section-title" }, "Deeplit services"),
+    h(
+      "p",
+      { class: "settings-hint" },
+      "One address and one API key for all of Deeplit's own cloud services, such as telling voices apart " +
+        "(Speakers). New services use the same ones. Saved on the robot, readable by its owner only."
+    ),
+    h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "Address"), urlInput),
+    h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "API key"), keyInput),
+    h("div", { class: "settings-actions" }, saveButton, checkButton),
+    status
+  );
 }
 
 function buildDeveloperSection() {

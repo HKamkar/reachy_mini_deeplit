@@ -5,10 +5,10 @@ from pathlib import Path
 
 from reachy_mini_deeplit.config import (
     config,
+    speakers_active,
     get_default_voice,
     is_azure_connection,
     get_speech_languages,
-    has_recognition_settings,
 )
 from reachy_mini_deeplit.memory import active_memory_scope, format_memory_for_prompt
 from reachy_mini_deeplit.profile_store import (
@@ -112,12 +112,12 @@ def get_session_instructions(instance_path: str | Path | None = None) -> str:
             memory_prompt,
             f"# Character\n{instructions}",
             f"# Language\n{language_rule}" if language_rule else "",
-            f"# People\n{PEOPLE_RULE}" if has_recognition_settings() else "",
+            f"# People\n{PEOPLE_RULE}" if speakers_active() else "",
         ]
         return "\n\n".join(section for section in sections if section)
     if language_rule:
         instructions = f"{instructions}\n\n{language_rule}"
-    if has_recognition_settings():
+    if speakers_active():
         instructions = f"{instructions}\n\n{PEOPLE_RULE}"
     if memory_prompt:
         return f"{memory_prompt}\n\n{instructions}"

@@ -14,7 +14,7 @@ import httpx
 import numpy as np
 from numpy.typing import NDArray
 
-from reachy_mini_deeplit.config import config, has_recognition_settings
+from reachy_mini_deeplit.config import config, speakers_active
 
 
 logger = logging.getLogger(__name__)
@@ -24,6 +24,8 @@ SAMPLE_RATE = 16000
 IDENTIFY_TIMEOUT_S = 1.5
 # The turn as the server cut it, plus a little before: voice detection starts a moment into the first word.
 TURN_PREROLL_S = 0.15
+# Prints are asked for from this much speech on; under a second they only join a voice already known well.
+MIN_PRINT_SECONDS = 0.6
 
 
 class RecognitionError(RuntimeError):
@@ -89,12 +91,14 @@ class RecognitionClient:
         self._headers = {"Authorization": f"Bearer {api_key.strip()}"}
         self._transport = transport
 
-    async def _post(self, path: str, body: bytes, timeout: float) -> httpx.Response:
+    async def _post(
+        self, path: str, body: bytes, timeout: float, params: dict[str, str] | None = None
+    ) -> httpx.Response:
         try:
             async with httpx.AsyncClient(
                 base_url=self._url, headers=self._headers, timeout=timeout, transport=self._transport
             ) as client:
-                response = await client.post(path, content=body, headers={"Content-Type": "audio/wav"})
+                response = await client.post(path, content=body, headers={"Content-Type": "audio/wav"}, params=params)
         except httpx.HTTPError as exc:
             raise RecognitionError(f"the voice-print service could not be reached: {exc}") from exc
         if response.status_code == 401:
@@ -107,18 +111,27 @@ class RecognitionClient:
             raise RecognitionError(str(detail))
         return response
 
-    async def voiceprint(self, audio_wav: bytes, timeout: float = IDENTIFY_TIMEOUT_S) -> NDArray[np.float32] | None:
-        """Return the voice print of a turn, or None when it holds too little speech."""
-        embedding = (await self._post("/v1/voiceprint", audio_wav, timeout)).json().get("embedding")
-        return None if embedding is None else np.asarray(embedding, dtype=np.float32)
+    async def voiceprint(
+        self, audio_wav: bytes, timeout: float = IDENTIFY_TIMEOUT_S
+    ) -> tuple[NDArray[np.float32] | None, float]:
+        """Return a turn's voice print (None with too little speech) and how many seconds of speech it held."""
+        params = {"min_seconds": str(MIN_PRINT_SECONDS)}
+        answer = (await self._post("/v1/voiceprint", audio_wav, timeout, params)).json()
+        embedding = answer.get("embedding")
+        print_ = None if embedding is None else np.asarray(embedding, dtype=np.float32)
+        return print_, float(answer.get("speech_seconds") or 0.0)
 
     async def check(self) -> None:
         """Raise RecognitionError unless the service answers with this key (a second of silence: no print)."""
         await self._post("/v1/voiceprint", wav_bytes(np.zeros(SAMPLE_RATE, np.int16)), 10.0)
 
 
+def services_client() -> RecognitionClient | None:
+    """Return a client for Deeplit's services (one address and key for all), or None when they are not set up."""
+    url, key = (config.SERVICES_URL or "").strip(), (config.SERVICES_API_KEY or "").strip()
+    return RecognitionClient(url, key) if url and key else None
+
+
 def client_from_config() -> RecognitionClient | None:
-    """Return a client for the configured service, or None when it is not set up or switched off."""
-    if not has_recognition_settings():
-        return None
-    return RecognitionClient(config.RECOGNITION_URL or "", config.RECOGNITION_API_KEY or "")
+    """Return the client the conversation uses to tell voices apart, or None when that is off."""
+    return services_client() if speakers_active() else None
