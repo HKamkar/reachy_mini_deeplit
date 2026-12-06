@@ -7,6 +7,16 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.1.1 (2026-12-06)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- The page's status follows the room on Azure: Listening while anyone speaks, Speaking until the reply has played
+- Speakers: short replies (0.6-1 s) can join a known voice; unlabelled lines say why; the Speakers page lists the last turns' numbers
+- The conversation panel starts over when another personality takes over; no sideways scroll in Reachy Mini Control's panel
+- One address and API key for all Deeplit services, in Settings (1.1.0's speaker settings carry over)
+
+
 ## 1.1.0 (2026-12-06)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
