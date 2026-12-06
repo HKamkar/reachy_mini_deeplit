@@ -1,0 +1,43 @@
+# Changelog
+
+What changed in each version of Reachy Mini Deeplit. Versions are `major.minor.patch`:
+patch for fixes, minor for new features, major for changes that need something from you.
+Each release names the Pollen Robotics conversation app version it builds on.
+`scripts/release.py` adds the entries below the line, newest first.
+
+<!-- releases -->
+
+## 1.0.0 (2026-12-06)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+### Added
+- Azure OpenAI realtime backend (`gpt-realtime-2.1`, `gpt-realtime-2.1-mini`): endpoint,
+  deployment and key are set in Settings → Connection, the key stays on the robot. The
+  robot's 16 kHz audio is converted to and from Azure's 24 kHz.
+- 30 conversation languages with Azure, Farsi and Dutch among them; right-to-left
+  transcripts and language names.
+- Each personality keeps a voice of its own gender on Azure (Serena → marin,
+  Vivian → coral, Ono_Anna → shimmer, Sohee → sage; the men → cedar, ash, echo).
+- Memory per personality: its own facts, household facts every personality knows, and
+  its own conversation (Azure). When its session opens it gets its last 30 turns and a
+  running summary of older ones, which the Azure deployment updates during the
+  conversation in bounded batches and hands to the live session. Kept across restarts
+  and updates, on the robot only; deleting a personality deletes its memory.
+- Memory page: see each personality's and the household's facts, move or remove them,
+  clear a list, forget a personality's conversation.
+- The version, in Settings → Current state.
+- `scripts/release.py`: checks, version, changelog, tag, GitHub and the Hugging Face Space.
+
+### Changed
+- Its own app on the robot: package and Space `reachy_mini_deeplit`, installed next to
+  Pollen's conversation app. Data lives in `~/.config/reachy_mini/deeplit`, copied once
+  from `conversation_app` so an earlier install's settings, facts and conversations carry over.
+- Voice changes on Azure open a new session: OpenAI cannot change a voice mid-conversation.
+- Settings, fact and conversation files are readable by their owner only.
+- Kept small for the robot and a small deployment: saved turns are capped at 600
+  characters, replay at 4,000, the facts given to a session at about 6,000; a session's
+  opening greeting is not saved.
+- Hardened after an independent review: each session saves to the personality it opened
+  with, "forget conversation" cannot be undone by a summary in progress, a full facts list
+  refuses a move instead of losing a fact, and an unreadable facts file is kept aside.

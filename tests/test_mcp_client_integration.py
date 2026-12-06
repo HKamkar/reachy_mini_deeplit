@@ -12,7 +12,7 @@ pytest.importorskip("mcp.server")
 
 from mcp.server import MCPServer
 
-from reachy_mini_conversation_app.mcp_client import (
+from reachy_mini_deeplit.mcp_client import (
     RemoteToolSpec,
     McpTransportError,
     McpToolTimeoutError,

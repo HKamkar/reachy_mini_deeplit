@@ -3,10 +3,13 @@ requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "reachy_mini_conversation_app"
-version = "1.3.0"
-authors = [{ name = "Pollen Robotics", email = "contact@pollen-robotics.com" }]
-description = ""
+name = "reachy_mini_deeplit"
+version = "1.0.0"
+authors = [
+  { name = "H. Kamkar", email = "kamkar@deeplit.ai" },
+  { name = "Pollen Robotics", email = "contact@pollen-robotics.com" },
+]
+description = "Reachy Mini Deeplit: Azure OpenAI realtime, per-personality memory, built on Pollen Robotics' conversation app"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -51,7 +54,14 @@ dev = [
 ]
 
 [project.scripts]
-reachy-mini-conversation-app = "reachy_mini_conversation_app.main:main"
+reachy-mini-deeplit = "reachy_mini_deeplit.main:main"
+
+[tool.reachy_mini_deeplit]
+# Where scripts/release.py publishes, and the Pollen conversation app version this builds on
+# (update it when merging Pollen's changes in).
+space = "HKamkar/reachy_mini_deeplit"
+github_branch = "main"
+upstream = "Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3)"
 
 [tool.uv]
 required-version = ">=0.13.4"
@@ -69,7 +79,7 @@ exclude-newer = "7 days"
 "winnie-nfc" = false
 
 [project.entry-points."reachy_mini_apps"]
-reachy_mini_conversation_app = "reachy_mini_conversation_app.main:ReachyMiniConversationApp"
+reachy_mini_deeplit = "reachy_mini_deeplit.main:ReachyMiniDeeplit"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
@@ -79,11 +89,11 @@ include-package-data = true
 where = ["src"]
 
 [tool.setuptools.package-data]
-reachy_mini_conversation_app = [
+reachy_mini_deeplit = [
   "static/**/*",
   ".env.example",
 ]
-reachy_talk_data = [
+reachy_mini_deeplit_data = [
   "profiles/**/*.md",
 ]
 
@@ -111,7 +121,7 @@ ignore = [
 length-sort = true
 lines-after-imports = 2
 no-lines-before = ["standard-library", "local-folder"]
-known-local-folder = ["reachy_mini_conversation_app"]
+known-local-folder = ["reachy_mini_deeplit"]
 known-first-party = ["reachy_mini", "reachy_mini_dances_library"]
 split-on-trailing-comma = true
 

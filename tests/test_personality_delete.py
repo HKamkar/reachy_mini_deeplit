@@ -5,20 +5,22 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import reachy_mini_conversation_app.personality as personality_mod
-from reachy_mini_conversation_app.config import config
-from reachy_mini_conversation_app.personality import delete_personality
-from reachy_mini_conversation_app.settings_store import (
+import reachy_mini_deeplit.personality as personality_mod
+from reachy_mini_deeplit.config import config
+from reachy_mini_deeplit.memory import add_memory_fact, list_memory_facts
+from reachy_mini_deeplit.personality import delete_personality, save_user_personality
+from reachy_mini_deeplit.settings_store import (
     AppSettings,
     read_settings,
     update_settings,
     apply_settings_to_runtime,
 )
-from reachy_mini_conversation_app.profile_toolsets import (
+from reachy_mini_deeplit.profile_toolsets import (
     read_profile_tool_override,
     write_profile_tool_override,
 )
-from reachy_mini_conversation_app.personality_routes import (
+from reachy_mini_deeplit.conversation_store import append_turn, saved_turns
+from reachy_mini_deeplit.personality_routes import (
     RouteError,
     PersonalityOps,
     build_personality_ops,
@@ -141,7 +143,7 @@ def test_locked_mode_rejects_profile_creation_and_deletion(
 ) -> None:
     """Locked mode prevents profile creation and deletion."""
     monkeypatch.setattr(config, "INSTANCE_PATH", tmp_path)
-    monkeypatch.setattr("reachy_mini_conversation_app.personality_routes.LOCKED_PROFILE", "default")
+    monkeypatch.setattr("reachy_mini_deeplit.personality_routes.LOCKED_PROFILE", "default")
     ops = _ops()
 
     with pytest.raises(RouteError) as save_error:
@@ -152,3 +154,16 @@ def test_locked_mode_rejects_profile_creation_and_deletion(
     assert save_error.value.reason == "profile_locked"
     assert delete_error.value.reason == "profile_locked"
     assert not (tmp_path / "user_personalities" / "new_profile").exists()
+
+
+def test_deleting_a_personality_deletes_its_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A personality created later under the same name starts with nothing of the old one's."""
+    monkeypatch.setattr(config, "INSTANCE_PATH", tmp_path)
+    save_user_personality("guide", "Be a guide.")
+    add_memory_fact(tmp_path, "Showed the garden", "user_personalities/guide")
+    append_turn(tmp_path, "user_personalities/guide", "user", "Show me around", at=1)
+
+    assert delete_personality("user_personalities/guide") is True
+
+    assert list_memory_facts(tmp_path, "user_personalities/guide") == []
+    assert saved_turns(tmp_path, "user_personalities/guide") == []

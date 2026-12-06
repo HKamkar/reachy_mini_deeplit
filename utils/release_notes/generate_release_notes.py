@@ -322,7 +322,7 @@ def main(since_tag: str, bump_type: str = "patch", max_iterations: int = 3, seed
 def cli():
     """CLI entry point."""
     parser = argparse.ArgumentParser(
-        description="Generate release notes for reachy_mini_conversation_app",
+        description="Generate release notes for reachy_mini_deeplit",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:

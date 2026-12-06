@@ -1,4 +1,4 @@
-# Release workflow for reachy_mini_conversation_app, adapted from reachy_mini's (wheels.yml).
+# Release workflow for reachy_mini_deeplit, adapted from reachy_mini's (wheels.yml).
 # See RELEASE.md. One workflow_dispatch trigger, run from main:
 #   - dry-run       : check secrets, vars and access, preview the next versions. Changes nothing.
 #   - patch-release : X.Y.Z -> X.Y.(Z+1)
@@ -246,9 +246,9 @@ jobs:
           set -euo pipefail
           sed -i -E "s/^version = \".*\"/version = \"${VERSION}\"/" pyproject.toml
           # Root package entry in uv.lock (dist name uses hyphens)
-          sed -i "/^name = \"reachy-mini-conversation-app\"/,/^version = /s/^version = \".*\"\$/version = \"${VERSION}\"/" uv.lock
+          sed -i "/^name = \"reachy-mini-deeplit\"/,/^version = /s/^version = \".*\"\$/version = \"${VERSION}\"/" uv.lock
           echo "pyproject:"; grep -m1 '^version = ' pyproject.toml
-          echo "uv.lock:"; grep -A1 '^name = "reachy-mini-conversation-app"' uv.lock
+          echo "uv.lock:"; grep -A1 '^name = "reachy-mini-deeplit"' uv.lock
 
       - name: Commit, tag, and push
         env:

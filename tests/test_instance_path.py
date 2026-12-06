@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-import reachy_mini_conversation_app.config as config_mod
-from reachy_mini_conversation_app.config import INSTANCE_PATH_ENV, resolve_instance_path
+import reachy_mini_deeplit.config as config_mod
+from reachy_mini_deeplit.config import INSTANCE_PATH_ENV, resolve_instance_path
 
 
 @pytest.fixture(autouse=True)
@@ -32,8 +32,24 @@ def test_defaults_beside_the_daemon_config(tmp_path: Path, _config_home: Path) -
     """Without an override the data lives next to the daemon's own config."""
     resolved = resolve_instance_path(tmp_path / "site-packages")
 
-    assert resolved == _config_home / "reachy_mini" / "conversation_app"
+    assert resolved == _config_home / "reachy_mini" / "deeplit"
     assert resolved.is_dir()
+
+
+def test_first_start_copies_the_data_of_the_install_it_replaces(tmp_path: Path, _config_home: Path) -> None:
+    """Settings, facts and conversations saved by the conversation app carry over, once."""
+    previous = _config_home / "reachy_mini" / "conversation_app"
+    (previous / "conversations").mkdir(parents=True)
+    (previous / "settings.json").write_text('{"version": 1, "hf_connection_mode": "azure"}')
+    (previous / "conversations" / "default.jsonl").write_text('{"role": "user", "text": "hi", "at": 1}\n')
+
+    resolved = resolve_instance_path(tmp_path / "site-packages")
+
+    assert (resolved / "settings.json").read_text() == '{"version": 1, "hf_connection_mode": "azure"}'
+    assert (resolved / "conversations" / "default.jsonl").is_file()
+    (previous / "settings.json").write_text('{"version": 1, "hf_connection_mode": "deployed"}')
+    resolve_instance_path(tmp_path / "site-packages")
+    assert "azure" in (resolved / "settings.json").read_text()  # copied once, never again
 
 
 def test_env_override_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -11,15 +11,24 @@ from unittest.mock import AsyncMock, MagicMock, call
 import numpy as np
 import pytest
 
-import reachy_mini_conversation_app.conversation_handler as conv_mod
-import reachy_mini_conversation_app.huggingface_realtime as hf_mod
-from reachy_mini_conversation_app.config import config, get_default_voice, refresh_runtime_config_from_env
-from reachy_mini_conversation_app.streaming import AdditionalOutputs
-from reachy_mini_conversation_app.profile_voices import write_profile_voice_override
-from reachy_mini_conversation_app.tools.core_tools import ToolDependencies
-from reachy_mini_conversation_app.conversation_handler import VADStatus
-from reachy_mini_conversation_app.huggingface_realtime import HuggingFaceRealtimeHandler
-from reachy_mini_conversation_app.tools.background_tool_manager import ToolState, ToolNotification
+import reachy_mini_deeplit.conversation_handler as conv_mod
+import reachy_mini_deeplit.huggingface_realtime as hf_mod
+from reachy_mini_deeplit.config import config, get_default_voice, refresh_runtime_config_from_env
+from reachy_mini_deeplit.streaming import AdditionalOutputs
+from reachy_mini_deeplit.profile_voices import write_profile_voice_override
+from reachy_mini_deeplit.tools.core_tools import ToolDependencies
+from reachy_mini_deeplit.conversation_store import (
+    FOLD_AT,
+    KEEP_TURNS,
+    Turn,
+    append_turn,
+    saved_turns,
+    read_summary,
+    recent_turns,
+)
+from reachy_mini_deeplit.conversation_handler import VADStatus
+from reachy_mini_deeplit.huggingface_realtime import HuggingFaceRealtimeHandler
+from reachy_mini_deeplit.tools.background_tool_manager import ToolState, ToolNotification
 
 
 @pytest.fixture(autouse=True)
@@ -2068,3 +2077,215 @@ async def test_azure_personality_switch_restarts_without_a_live_voice_update(mon
     assert handler.get_current_voice() == "marin"
     restart.assert_awaited_once()
     handler.connection.session.update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_azure_session_saves_each_finished_turn_in_spoken_order(monkeypatch: Any) -> None:
+    """A user transcript that trails the reply is still saved before it."""
+    _azure_settings(monkeypatch)
+    monkeypatch.setattr(config, "MEMORY_ENABLED", True)
+    clock = iter(range(1_000, 2_000, 100))
+    monkeypatch.setattr(hf_mod, "_now_ms", lambda: next(clock))
+    handler = _session_handler(
+        monkeypatch,
+        (
+            _FakeEvent("input_audio_buffer.speech_started", item_id="item-1"),
+            _FakeEvent("response.created"),
+            _FakeEvent("response.output_audio_transcript.done", transcript="Hello, human."),
+            _FakeEvent(
+                "conversation.item.input_audio_transcription.completed", item_id="item-1", transcript="Hi robot"
+            ),
+        ),
+    )
+    handler._realtime_model = "gpt-realtime-2.1-mini"
+
+    await handler._run_realtime_session()
+
+    turns = recent_turns(None, "default")
+    assert [(turn.role, turn.text) for turn in turns] == [("user", "Hi robot"), ("assistant", "Hello, human.")]
+
+
+@pytest.mark.asyncio
+async def test_hugging_face_session_saves_no_conversation(monkeypatch: Any) -> None:
+    """The Hugging Face servers were never checked to accept replayed turns, so nothing is kept for them."""
+    monkeypatch.setattr(config, "MEMORY_ENABLED", True)
+    handler = _session_handler(
+        monkeypatch,
+        (
+            _FakeEvent("response.created"),
+            _FakeEvent("response.output_audio_transcript.done", transcript="Hello, human."),
+        ),
+    )
+
+    await handler._run_realtime_session()
+
+    assert saved_turns(None, "default") == []
+
+
+@pytest.mark.asyncio
+async def test_a_late_transcript_after_a_switch_stays_with_its_own_personality(monkeypatch: Any) -> None:
+    """Switching to Captain Circuit before Queen Antennette's last words arrive must not hand them to him."""
+    monkeypatch.setattr(config, "MEMORY_ENABLED", True)
+    handler = _plain_handler()
+    handler._session_scope = "queen_antennette"
+    monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", "captain_circuit")
+
+    await handler._save_turn("assistant", "Farewell, loyal subject.", 1)
+
+    assert [turn.text for turn in saved_turns(None, "queen_antennette")] == ["Farewell, loyal subject."]
+    assert saved_turns(None, "captain_circuit") == []
+
+
+@pytest.mark.asyncio
+async def test_new_session_replays_the_personality_conversation_and_shows_it_once(monkeypatch: Any) -> None:
+    """Queen Antennette's last turns go into each new session; the Talk view gets them only the first time."""
+    monkeypatch.setattr(config, "MEMORY_ENABLED", True)
+    append_turn(None, "queen_antennette", "user", "Tell me a story", at=1)
+    append_turn(None, "queen_antennette", "assistant", "Once upon a time...", at=2)
+    append_turn(None, "default", "user", "Not for the queen", at=3)
+    handler = _plain_handler()
+    handler._session_scope = "queen_antennette"
+    shown: list[tuple[str, str, bool]] = []
+    handler.set_transcript_observer(lambda role, text, final: shown.append((role, text, final)))
+    conn = MagicMock()
+    conn.conversation.item.create = AsyncMock()
+
+    await handler._replay_conversation(conn)
+    await handler._replay_conversation(conn)  # a reconnect
+
+    items = [c.kwargs["item"] for c in conn.conversation.item.create.await_args_list]
+    assert [(item["role"], item["content"][0]["type"], item["content"][0]["text"]) for item in items[:2]] == [
+        ("user", "input_text", "Tell me a story"),
+        ("assistant", "output_text", "Once upon a time..."),
+    ]
+    assert len(items) == 4
+    assert shown == [("user", "Tell me a story", True), ("assistant", "Once upon a time...", True)]
+
+
+@pytest.mark.asyncio
+async def test_memory_off_means_nothing_saved_and_nothing_replayed(monkeypatch: Any) -> None:
+    """With long-term memory off, conversations are neither kept nor brought back."""
+    monkeypatch.setattr(config, "MEMORY_ENABLED", False)
+    append_turn(None, "default", "user", "From before", at=1)
+    handler = _plain_handler()
+    handler._session_scope = "default"
+    conn = MagicMock()
+    conn.conversation.item.create = AsyncMock()
+
+    await handler._save_turn("user", "Secret", None)
+    await handler._replay_conversation(conn)
+
+    conn.conversation.item.create.assert_not_awaited()
+    assert [turn.text for turn in recent_turns(None, "default")] == ["From before"]
+
+
+@pytest.mark.asyncio
+async def test_azure_folds_older_turns_into_the_summary_in_the_background(monkeypatch: Any) -> None:
+    """Older turns become the summary, which the prompt then carries; the live session is refreshed."""
+    _azure_settings(monkeypatch)
+    monkeypatch.setattr(config, "MEMORY_ENABLED", True)
+    monkeypatch.setattr(config, "PROFILE_LANGUAGES", {})
+    for index in range(FOLD_AT):
+        append_turn(None, "default", "user" if index % 2 == 0 else "assistant", f"turn {index}", at=index)
+    folded: list[int] = []
+
+    async def fake_summarize(_client: Any, model: str, previous: str, turns: list[Any]) -> str:
+        folded.append(len(turns))
+        assert (model, previous) == ("gpt-realtime-2.1-mini", "")
+        return "They counted turns together."
+
+    monkeypatch.setattr(hf_mod, "summarize_conversation", fake_summarize)
+    handler = _plain_handler()
+    handler._realtime_model = "gpt-realtime-2.1-mini"
+    handler._session_scope = "default"
+    handler.client = MagicMock()
+    handler.connection = MagicMock()
+    refreshed = AsyncMock(return_value=True)
+    monkeypatch.setattr(handler, "refresh_instructions", refreshed)
+
+    handler._start_conversation_fold()
+    assert handler._conversation_fold_task is not None
+    await handler._conversation_fold_task
+
+    assert folded == [FOLD_AT - KEEP_TURNS]
+    assert read_summary(None, "default") == "They counted turns together."
+    assert len(saved_turns(None, "default")) == KEEP_TURNS
+    assert "They counted turns together." in hf_mod.get_session_instructions(None)
+    refreshed.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_forgetting_the_live_conversation_stops_saving_before_deleting(monkeypatch: Any) -> None:
+    """A summary in progress is cancelled and the session starts over without the forgotten turns."""
+    monkeypatch.setattr(config, "MEMORY_ENABLED", True)
+    append_turn(None, "default", "user", "Forget me", at=1)
+    handler = _plain_handler()
+    handler._session_scope = "default"
+    handler.connection = MagicMock()
+    restart = AsyncMock(return_value=None)
+    monkeypatch.setattr(handler, "_restart_session", restart)
+    never = asyncio.get_running_loop().create_future()
+    handler._conversation_fold_task = asyncio.ensure_future(never)
+    deleted: list[bool] = []
+
+    def delete() -> None:
+        assert handler._session_scope is None  # nothing can be saved back any more
+        deleted.append(True)
+
+    assert await handler.forget_live_conversation("default", delete) is True
+    await asyncio.sleep(0)
+    assert never.cancelled() and deleted == [True]
+    restart.assert_awaited_once()
+    assert await handler.forget_live_conversation("queen_antennette", delete) is False
+
+
+@pytest.mark.asyncio
+async def test_the_opening_greeting_is_not_saved(monkeypatch: Any) -> None:
+    """The greeting's response carries a tag; replies without it are saved."""
+    _azure_settings(monkeypatch)
+    monkeypatch.setattr(config, "MEMORY_ENABLED", True)
+    handler = _session_handler(
+        monkeypatch,
+        (
+            _FakeEvent("response.created", response=SimpleNamespace(id="greeting", metadata=hf_mod.GREETING_METADATA)),
+            _FakeEvent("response.output_audio_transcript.done", response_id="greeting", transcript="Hello there!"),
+            _FakeEvent("response.created", response=SimpleNamespace(id="reply", metadata=None)),
+            _FakeEvent("response.output_audio_transcript.done", response_id="reply", transcript="Sure, a picnic."),
+        ),
+    )
+    handler._realtime_model = "gpt-realtime-2.1-mini"
+
+    await handler._run_realtime_session()
+
+    assert [turn.text for turn in recent_turns(None, "default")] == ["Sure, a picnic."]
+
+
+@pytest.mark.asyncio
+async def test_summarize_conversation_asks_for_a_short_text_summary(monkeypatch: Any) -> None:
+    """The side request is text only, capped, and fails loudly instead of saving nothing."""
+    captured: dict[str, Any] = {}
+    sent: list[Any] = []
+    client = _make_fake_realtime_client(
+        events=(
+            _FakeEvent("response.output_text.done", text="  They planned a picnic.  "),
+            _FakeEvent("response.done"),
+        ),
+        captured_update=captured,
+    )
+    monkeypatch.setattr(
+        type(client.realtime.connect().conversation.item),
+        "create",
+        AsyncMock(side_effect=lambda **kw: sent.append(kw)),
+    )
+
+    summary = await hf_mod.summarize_conversation(
+        client, "gpt-realtime-2.1-mini", "", [Turn("user", "Picnic on Saturday?", 1)]
+    )
+
+    assert summary == "They planned a picnic."
+    assert captured["session"]["output_modalities"] == ["text"]
+    assert captured["session"]["max_output_tokens"] == 600
+    assert "User: Picnic on Saturday?" in sent[0]["item"]["content"][0]["text"]
+    failing = _make_fake_realtime_client(events=(_FakeEvent("response.done"),))
+    with pytest.raises(RuntimeError):
+        await hf_mod.summarize_conversation(failing, "gpt-realtime-2.1-mini", "", [Turn("user", "hi", 1)])

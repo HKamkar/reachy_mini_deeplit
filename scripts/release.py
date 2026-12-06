@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Release Reachy Mini Deeplit: checks, version, changelog, git tag, GitHub, Hugging Face Space.
+
+    .venv/bin/python scripts/release.py patch "Fixed the summary of long conversations"
+    .venv/bin/python scripts/release.py minor "Added X" "Changed Y"
+    .venv/bin/python scripts/release.py 2.0.0 "..."      # an exact version
+    .venv/bin/python scripts/release.py current          # the version in pyproject.toml, already in CHANGELOG.md
+    .venv/bin/python scripts/release.py minor "..." --dry-run
+
+Refuses to release from a dirty tree or another branch, when a check fails, or when the Azure
+OpenAI key from the local .env would be published. The robot sees every Space upload as an update.
+"""
+
+import re
+import sys
+import shutil
+import tomllib
+import argparse
+import datetime
+import tempfile
+import subprocess
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PYPROJECT = ROOT / "pyproject.toml"
+CHANGELOG = ROOT / "CHANGELOG.md"
+CHANGELOG_MARKER = "<!-- releases -->"
+VERSION_LINE = re.compile(r'^version = "(\d+)\.(\d+)\.(\d+)"$', re.MULTILINE)
+SECRET_ENV_NAMES = ("AZURE_OPENAI_API_KEY", "HF_TOKEN")
+
+
+def next_version(current: str, bump: str) -> str:
+    """Return the version after ``current`` for "patch", "minor", "major", "current" or an exact X.Y.Z."""
+    major, minor, patch = (int(part) for part in current.split("."))
+    if bump == "current":
+        return current
+    if bump == "patch":
+        return f"{major}.{minor}.{patch + 1}"
+    if bump == "minor":
+        return f"{major}.{minor + 1}.0"
+    if bump == "major":
+        return f"{major + 1}.0.0"
+    if re.fullmatch(r"\d+\.\d+\.\d+", bump) and tuple(map(int, bump.split("."))) > (major, minor, patch):
+        return bump
+    raise SystemExit(f"Version must be patch, minor, major, current or an X.Y.Z above {current}, not {bump!r}")
+
+
+def changelog_with_entry(changelog: str, version: str, notes: list[str], upstream: str, today: datetime.date) -> str:
+    """Return the changelog with this release's entry first, below the marker."""
+    if CHANGELOG_MARKER not in changelog:
+        raise SystemExit(f"CHANGELOG.md has no {CHANGELOG_MARKER} line to add the release under")
+    bullets = "\n".join(f"- {note.strip()}" for note in notes if note.strip())
+    entry = f"## {version} ({today.isoformat()})\n\nBuilt on {upstream}.\n\n{bullets}\n"
+    return changelog.replace(CHANGELOG_MARKER, f"{CHANGELOG_MARKER}\n\n{entry}", 1)
+
+
+def local_secrets(env_path: Path) -> list[str]:
+    """Return the secret values set in the local .env, which must never be published."""
+    if not env_path.is_file():
+        return []
+    secrets = []
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        name, _, value = line.partition("=")
+        if name.strip() in SECRET_ENV_NAMES and len(value.strip().strip("\"'")) >= 8:
+            secrets.append(value.strip().strip("\"'"))
+    return secrets
+
+
+def run(*command: str, capture: bool = False) -> str:
+    """Run a command from the repository root; stop the release if it fails."""
+    print("$", " ".join(command), flush=True)
+    result = subprocess.run(command, cwd=ROOT, text=True, capture_output=capture)
+    if result.returncode != 0:
+        if capture:
+            print(result.stdout, result.stderr, sep="\n")
+        raise SystemExit(f"Stopped: {' '.join(command)} failed")
+    return result.stdout if capture else ""
+
+
+def export_tracked_files(destination: Path) -> None:
+    """Copy exactly the files git tracks (the working tree is clean, so they match HEAD)."""
+    names = run("git", "ls-files", "-z", capture=True).split("\0")
+    for name in filter(None, names):
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / name, target)
+
+
+def main() -> None:
+    """Release a new version."""
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("bump", help="patch, minor, major, current, or an exact X.Y.Z")
+    parser.add_argument("notes", nargs="*", help="one changelog line per argument")
+    parser.add_argument("--dry-run", action="store_true", help="run the checks and show the release, change nothing")
+    args = parser.parse_args()
+
+    settings = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    current = settings["project"]["version"]
+    tool = settings["tool"]["reachy_mini_deeplit"]
+    version = next_version(current, args.bump)
+    if args.bump != "current" and not args.notes:
+        raise SystemExit("Say what changed: one or more changelog lines after the version")
+    if args.bump == "current" and f"## {version} " not in CHANGELOG.read_text(encoding="utf-8"):
+        raise SystemExit(f"CHANGELOG.md has no entry for {version}")
+
+    if run("git", "status", "--porcelain", capture=True).strip():
+        raise SystemExit("Commit or stash your changes first: the release must be exactly what git holds")
+    branch = run("git", "branch", "--show-current", capture=True).strip()
+    if branch != tool["github_branch"]:
+        raise SystemExit(f"Release from {tool['github_branch']}, not {branch}")
+    if run("git", "tag", "--list", f"v{version}", capture=True).strip():
+        raise SystemExit(f"v{version} is already released")
+
+    from huggingface_hub import HfApi
+
+    api = HfApi()
+    print(f"Hugging Face login: {api.whoami()['name']}")
+
+    uv = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
+    run(sys.executable, "-m", "ruff", "check", ".")
+    run(sys.executable, "-m", "ruff", "format", "--check", ".")
+    run(sys.executable, "-m", "mypy")
+    run(sys.executable, "-m", "pytest", "tests/", "-q", "-p", "no:cacheprovider")
+    run(uv, "lock", "--check")
+
+    today = datetime.date.today()
+    if args.dry_run:
+        print(f"\nDry run: would release {version} to GitHub ({tool['github_branch']}) and {tool['space']}")
+        if args.bump != "current":
+            print(changelog_with_entry(CHANGELOG_MARKER, version, args.notes, tool["upstream"], today))
+        return
+
+    if version != current:
+        PYPROJECT.write_text(VERSION_LINE.sub(f'version = "{version}"', PYPROJECT.read_text(encoding="utf-8"), 1))
+        CHANGELOG.write_text(
+            changelog_with_entry(CHANGELOG.read_text(encoding="utf-8"), version, args.notes, tool["upstream"], today)
+        )
+        run(uv, "lock")
+        run("git", "add", "pyproject.toml", "uv.lock", "CHANGELOG.md")
+        run("git", "commit", "-m", f"release: {version}")
+    run("git", "tag", "-a", f"v{version}", "-m", f"Reachy Mini Deeplit {version}")
+
+    with tempfile.TemporaryDirectory() as folder:
+        export = Path(folder)
+        export_tracked_files(export)
+        secrets = local_secrets(ROOT / ".env")
+        for path in export.rglob("*"):
+            if path.name == ".env" or (
+                path.is_file() and any(secret in path.read_text(errors="ignore") for secret in secrets)
+            ):
+                raise SystemExit(f"Stopped: {path.relative_to(export)} holds a secret; nothing was published")
+
+        run("git", "push", "origin", tool["github_branch"])
+        run("git", "push", "origin", f"v{version}")
+        # A static Space: the robot installs from its files; the default Gradio SDK would need a paid plan.
+        api.create_repo(tool["space"], repo_type="space", space_sdk="static", private=True, exist_ok=True)
+        commit = api.upload_folder(
+            repo_id=tool["space"],
+            repo_type="space",
+            folder_path=export,
+            commit_message=f"Reachy Mini Deeplit {version}",
+            delete_patterns=["*", "**/*"],
+        )
+
+    print(f"\nReleased Reachy Mini Deeplit {version}")
+    print(f"  git tag:  v{version}")
+    print(f"  Space:    {commit.commit_url}")
+    print("  Reachy Mini Control now offers it as an update.")
+
+
+if __name__ == "__main__":
+    main()
