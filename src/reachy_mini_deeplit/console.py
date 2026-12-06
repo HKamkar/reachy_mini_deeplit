@@ -4,6 +4,7 @@ If the selected backend is missing its required API key, a settings page is
 served via the Reachy Mini Apps settings server so users can configure it.
 """
 
+import re
 import time
 import asyncio
 import logging
@@ -92,6 +93,9 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+# An Azure OpenAI deployment name, as typed in Settings → Connection.
+_DEPLOYMENT_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
 ResultT = TypeVar("ResultT")
 
 
@@ -456,7 +460,7 @@ class LocalStream:
         """Persist one setting and reconnect the backend so it takes effect."""
         self._save_settings(changes)
         if not self._can_rebuild_handler():
-            return "Saved. Restart Reachy Mini Conversation to apply it."
+            return "Saved. Restart Reachy Mini Deeplit to apply it."
         self._mark_restart_requested(reason)
         return "Saved. Reconnecting the conversation to apply it."
 
@@ -681,6 +685,7 @@ class LocalStream:
                 "azure_endpoint": (config.AZURE_OPENAI_ENDPOINT or "").strip() or None,
                 "azure_deployment": (config.AZURE_OPENAI_REALTIME_DEPLOYMENT or "").strip() or None,
                 "has_azure_api_key": bool((config.AZURE_OPENAI_API_KEY or "").strip()),
+                "azure_transcription_model": config.AZURE_OPENAI_TRANSCRIPTION_MODEL,
                 "can_proceed": has_hf_connection,
                 "can_proceed_with_hf": has_hf_connection,
                 "requires_restart": not self._can_rebuild_handler(),
@@ -781,6 +786,15 @@ class LocalStream:
                 azure_endpoint = str(params.get("azure_endpoint") or "").strip() or None
                 azure_deployment = str(params.get("azure_deployment") or "").strip() or None
                 azure_api_key = str(params.get("azure_api_key") or "").strip() or None
+                azure_transcription_model = str(params.get("azure_transcription_model") or "").strip() or None
+                if azure_transcription_model is not None and not _DEPLOYMENT_NAME_RE.fullmatch(
+                    azure_transcription_model
+                ):
+                    raise JsonRpcError(
+                        "Transcription model must be a deployment name: letters, digits, '.', '_' or '-'",
+                        reason="invalid_azure_transcription_model",
+                        code=-32602,
+                    )
                 if azure_endpoint is not None:
                     try:
                         parse_azure_openai_endpoint(azure_endpoint)
@@ -811,6 +825,7 @@ class LocalStream:
                         azure_endpoint=azure_endpoint,
                         azure_deployment=azure_deployment,
                         azure_api_key=azure_api_key,
+                        azure_transcription_model=azure_transcription_model,
                     )
                 )
             else:
@@ -820,7 +835,7 @@ class LocalStream:
                 self._mark_restart_requested("backend_config_changed")
                 message = "Connection saved. Reconnecting backend."
             else:
-                message = "Connection saved. Restart Reachy Mini Conversation from the desktop app to apply it."
+                message = "Connection saved. Restart Reachy Mini Deeplit from the desktop app to apply it."
             return {"ok": True, "message": message, **_status_payload()}
 
         def _rpc_speech_config(params: dict[str, object]) -> dict[str, object]:

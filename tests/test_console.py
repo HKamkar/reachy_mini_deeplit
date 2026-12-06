@@ -1945,3 +1945,51 @@ def test_backend_config_rejects_incomplete_azure_settings(
     assert error["data"]["reason"] == reason
     assert message_part in error["message"]
     assert read_settings(tmp_path).hf_connection_mode is None
+
+
+def test_backend_config_saves_the_transcription_model_and_the_session_uses_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On the robot there is no .env: the page picks gpt-realtime-whisper, which hears Farsi best."""
+    app = _azure_settings_page(tmp_path, monkeypatch)
+    monkeypatch.setattr(config, "AZURE_OPENAI_TRANSCRIPTION_MODEL", "whisper-1")
+
+    data = _rpc_call(
+        app,
+        "backend.config",
+        {
+            "hf_mode": "azure",
+            "azure_endpoint": "https://robot.openai.azure.com",
+            "azure_deployment": "gpt-realtime-2.1-mini",
+            "azure_api_key": "azure-secret",
+            "azure_transcription_model": "gpt-realtime-whisper",
+        },
+    )["result"]
+
+    assert data["azure_transcription_model"] == "gpt-realtime-whisper"
+    assert read_settings(tmp_path).azure_transcription_model == "gpt-realtime-whisper"
+    assert config.AZURE_OPENAI_TRANSCRIPTION_MODEL == "gpt-realtime-whisper"
+
+
+def test_backend_config_refuses_a_transcription_model_that_is_not_a_deployment_name(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A URL or a sentence in the field is refused, and nothing is saved."""
+    app = _azure_settings_page(tmp_path, monkeypatch)
+
+    error = _rpc_call(
+        app,
+        "backend.config",
+        {
+            "hf_mode": "azure",
+            "azure_endpoint": "https://robot.openai.azure.com",
+            "azure_deployment": "gpt-realtime-2.1-mini",
+            "azure_api_key": "azure-secret",
+            "azure_transcription_model": "https://evil.example/whisper",
+        },
+    )["error"]
+
+    assert error["data"]["reason"] == "invalid_azure_transcription_model"
+    assert read_settings(tmp_path).hf_connection_mode is None

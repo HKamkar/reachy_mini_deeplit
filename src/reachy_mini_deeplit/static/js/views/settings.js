@@ -141,12 +141,31 @@ function buildConnectionSection({ onSaved } = {}) {
     placeholder: AZURE_KEY_PLACEHOLDER.MISSING,
     class: "settings-input",
   });
+  const azureTranscriptionInput = h("input", {
+    type: "text",
+    name: "azure_transcription_model",
+    autocomplete: "off",
+    spellcheck: "false",
+    placeholder: "whisper-1",
+    class: "settings-input",
+  });
   const azureFields = h(
     "div",
     { class: "settings-form", "data-role": "azure-fields" },
     h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "Endpoint"), azureEndpointInput),
     h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "Deployment"), azureDeploymentInput),
-    h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "API key"), azureKeyInput)
+    h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "API key"), azureKeyInput),
+    h(
+      "label",
+      { class: "settings-field" },
+      h("span", { class: "settings-label" }, "Transcription model"),
+      azureTranscriptionInput,
+      h(
+        "span",
+        { class: "settings-hint" },
+        "What you say is written down by this deployment. gpt-realtime-whisper hears Farsi best; it needs a deployment of that name. Empty keeps the current one."
+      )
+    )
   );
   const hint = h("p", { class: "settings-hint" }, "");
   const status = h("p", { class: "settings-status", role: "status", "aria-live": "polite" });
@@ -186,7 +205,7 @@ function buildConnectionSection({ onSaved } = {}) {
     hfPortInput.required = isLocal;
     const isAzure = hfModeSelect.value === HF_CONNECTION_MODES.AZURE;
     azureFields.style.display = isAzure ? "" : "none";
-    for (const input of [azureEndpointInput, azureDeploymentInput, azureKeyInput]) {
+    for (const input of [azureEndpointInput, azureDeploymentInput, azureKeyInput, azureTranscriptionInput]) {
       input.disabled = !isAzure;
     }
     azureEndpointInput.required = isAzure;
@@ -206,7 +225,7 @@ function buildConnectionSection({ onSaved } = {}) {
     hfModeSelect.disabled = true;
     hfHostInput.disabled = true;
     hfPortInput.disabled = true;
-    for (const input of [azureEndpointInput, azureDeploymentInput, azureKeyInput]) {
+    for (const input of [azureEndpointInput, azureDeploymentInput, azureKeyInput, azureTranscriptionInput]) {
       input.disabled = true;
     }
     form.setAttribute("aria-busy", "true");
@@ -225,6 +244,9 @@ function buildConnectionSection({ onSaved } = {}) {
         payload.azure_deployment = azureDeploymentInput.value.trim();
         if (azureKeyInput.value.trim()) {
           payload.azure_api_key = azureKeyInput.value.trim();
+        }
+        if (azureTranscriptionInput.value.trim()) {
+          payload.azure_transcription_model = azureTranscriptionInput.value.trim();
         }
       }
       const result = await saveBackendConfig(payload);
@@ -263,6 +285,9 @@ function buildConnectionSection({ onSaved } = {}) {
       }
       if (payload?.azure_deployment) {
         azureDeploymentInput.value = payload.azure_deployment;
+      }
+      if (payload?.azure_transcription_model) {
+        azureTranscriptionInput.value = payload.azure_transcription_model;
       }
       hasSavedAzureKey = Boolean(payload?.has_azure_api_key);
       syncLocalFields();

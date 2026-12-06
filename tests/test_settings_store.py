@@ -154,3 +154,16 @@ def test_settings_file_is_readable_by_its_owner_only(tmp_path: Path) -> None:
     update_settings(tmp_path, AppSettings(azure_api_key="azure-secret"))
 
     assert stat.S_IMODE((tmp_path / "settings.json").stat().st_mode) == 0o600
+
+
+def test_the_transcription_model_round_trips_and_reaches_the_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A transcription model saved from the page wins over the .env and the default."""
+    monkeypatch.setattr(config, "AZURE_OPENAI_TRANSCRIPTION_MODEL", "whisper-1")
+
+    update_settings(tmp_path, AppSettings(azure_transcription_model="gpt-realtime-whisper"))
+    load_settings_into_runtime(tmp_path)
+
+    assert read_settings(tmp_path).azure_transcription_model == "gpt-realtime-whisper"
+    assert config.AZURE_OPENAI_TRANSCRIPTION_MODEL == "gpt-realtime-whisper"
