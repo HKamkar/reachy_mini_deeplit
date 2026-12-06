@@ -28,6 +28,8 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 CHANGELOG_MARKER = "<!-- releases -->"
 VERSION_LINE = re.compile(r'^version = "(\d+)\.(\d+)\.(\d+)"$', re.MULTILINE)
 SECRET_ENV_NAMES = ("AZURE_OPENAI_API_KEY", "HF_TOKEN")
+# Pollen's own release tags (v1.0.0...) come with every fetch of their repository: ours are prefixed.
+TAG_PREFIX = "deeplit-v"
 
 
 def next_version(current: str, bump: str) -> str:
@@ -109,8 +111,9 @@ def main() -> None:
     branch = run("git", "branch", "--show-current", capture=True).strip()
     if branch != tool["github_branch"]:
         raise SystemExit(f"Release from {tool['github_branch']}, not {branch}")
-    if run("git", "tag", "--list", f"v{version}", capture=True).strip():
-        raise SystemExit(f"v{version} is already released")
+    tag = f"{TAG_PREFIX}{version}"
+    if run("git", "tag", "--list", tag, capture=True).strip():
+        raise SystemExit(f"{tag} is already released")
 
     from huggingface_hub import HfApi
 
@@ -139,7 +142,7 @@ def main() -> None:
         run(uv, "lock")
         run("git", "add", "pyproject.toml", "uv.lock", "CHANGELOG.md")
         run("git", "commit", "-m", f"release: {version}")
-    run("git", "tag", "-a", f"v{version}", "-m", f"Reachy Mini Deeplit {version}")
+    run("git", "tag", "-a", tag, "-m", f"Reachy Mini Deeplit {version}")
 
     with tempfile.TemporaryDirectory() as folder:
         export = Path(folder)
@@ -152,7 +155,7 @@ def main() -> None:
                 raise SystemExit(f"Stopped: {path.relative_to(export)} holds a secret; nothing was published")
 
         run("git", "push", "origin", tool["github_branch"])
-        run("git", "push", "origin", f"v{version}")
+        run("git", "push", "origin", tag)
         # A static Space: the robot installs from its files; the default Gradio SDK would need a paid plan.
         api.create_repo(tool["space"], repo_type="space", space_sdk="static", private=True, exist_ok=True)
         commit = api.upload_folder(
@@ -164,7 +167,7 @@ def main() -> None:
         )
 
     print(f"\nReleased Reachy Mini Deeplit {version}")
-    print(f"  git tag:  v{version}")
+    print(f"  git tag:  {tag}")
     print(f"  Space:    {commit.commit_url}")
     print("  Reachy Mini Control now offers it as an update.")
 
