@@ -56,6 +56,7 @@ from reachy_mini_deeplit.settings_store import (
     apply_settings_to_runtime,
     load_settings_into_runtime,
 )
+from reachy_mini_deeplit.speaker_routes import register_speaker_methods
 from reachy_mini_deeplit.language_routes import LanguageScope, register_language_methods
 from reachy_mini_deeplit.startup_settings import read_startup_settings, write_startup_settings
 from reachy_mini_deeplit.tools.core_tools import ToolDependencies, initialize_tools
@@ -220,9 +221,11 @@ class LocalStream:
         if self._rpc is not None:
             self._rpc.broadcast_threadsafe("conversation.vad", dict(status))
 
-    def _dispatch_transcript(self, role: str, text: str, final: bool) -> None:
+    def _dispatch_transcript(self, role: str, text: str, final: bool, speaker: str | None = None) -> None:
         """Push a conversation.transcript notification, recording final ones in the history."""
         params: dict[str, object] = {"role": role, "text": text, "final": final}
+        if speaker:
+            params["speaker"] = speaker
         if final:
             self._publish_conversation_event("conversation.transcript", params)
         elif self._rpc is not None:
@@ -921,6 +924,16 @@ class LocalStream:
             )
         except Exception:
             logger.exception("Failed to register memory methods; memory settings will be unavailable")
+
+        try:
+            register_speaker_methods(
+                rpc,
+                instance_path=self._instance_path,
+                get_handler=lambda: self.handler,
+                restart=self.request_backend_restart,
+            )
+        except Exception:
+            logger.exception("Failed to register speaker methods; the Speakers page will be unavailable")
 
         try:
             register_language_methods(rpc, set_language=self._set_language)

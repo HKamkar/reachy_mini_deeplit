@@ -197,6 +197,36 @@ The `azure` mode replaces the Hugging Face backend with a speech-to-speech model
 - **Long talks.** Azure ends every realtime session after 60 minutes. The app then opens a new one by itself, with the personality's last turns and without a new greeting, so the robot keeps listening. A session that ran for a minute or more starts the retry count afresh, so WiFi drops spread over a day never make the app give up.
 - **Cost.** Azure bills each conversation per token; the Hugging Face server is free.
 
+### Telling voices apart
+
+With 2 or 3 people in the room, the robot can tell their voices apart ("Speaker 1", "Speaker 2"), so it knows who
+said what. It does not know who anyone is: there are no names and no enrolment.
+
+- **How.** After each turn the app sends that turn's sound (16 kHz WAV, cut from the microphone by when the
+  server's speech events arrived) to a small voice-print service, `services/deeplit_recognition` in the workspace,
+  which runs on Azure Container Apps. It answers with a voice print (3D-Speaker CAM++). The app compares it with
+  the voices heard so far: close to one of them (cosine 0.50 or more, leading the next by 0.05), it is that
+  speaker; far from all of them (under 0.45), it is the next new speaker, up to 4; in between, nobody is sure and
+  no number is shown. A turn with under 1 s of speech gets no number.
+- **What the model hears.** A short system note after the user's words: "Speaker 2 is speaking." (with "a voice
+  not heard before" the first time). The prompt tells it to keep people apart and never call anyone by a number.
+- **Azure** waits for the voice before it replies: the session turns off the server's own replies
+  (`create_response: false`), and the app adds the note right after the user's item and starts the reply itself,
+  about 0.25 s later than before (measured). Only the newest turn gets a reply. If the service does not answer
+  within 1.5 s, the reply goes ahead without a number.
+- **Hugging Face** replies at once; the note follows the reply and counts for the next turns. Pollen's server
+  took the notes in a live test; if a server refuses one, the app stops sending them for that session.
+- **Talk view**: each of your lines shows its speaker above it. The saved conversation does not keep the
+  numbers: they only hold for the voices heard in this run of the app.
+- **Privacy.** The service keeps nothing and logs no audio. The app keeps the voice prints in memory only and
+  forgets them when it restarts, on **Start over**, or after 30 minutes without speech.
+- **Settings**: the **Speakers** page (header button): the service address, its API key and an on/off switch
+  (saved in `settings.json`, readable by the owner only; `DEEPLIT_RECOGNITION_URL` and
+  `DEEPLIT_RECOGNITION_API_KEY` in the `.env` as starting values). Saving restarts the conversation.
+- **Tested** live from a computer with synthetic voices on gpt-realtime-2.1 and on Pollen's Hugging Face server:
+  one voice, a second voice, the first again were Speaker 1, a new Speaker 2 and Speaker 1 on both. With 3
+  synthetic voices about 1 turn in 8 went to the wrong number, so real voices in your room are the real test.
+
 ## Running the app
 
 Activate your virtual environment, then launch:

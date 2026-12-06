@@ -96,11 +96,11 @@ export function createConversationPanel({ toggle, signal }) {
     else if (atBottom) list.scrollTop = list.scrollHeight;
   }
 
-  function onTranscript({ role, text, final }) {
+  function onTranscript({ role, text, final, speaker }) {
     if (!text || (role !== "user" && role !== "assistant")) return;
     keepScrolledDown(() => {
       if (role === "user" && partialRow) {
-        partialRow.textContent = text;
+        partialRow.replaceChildren(speaker ? h("span", { class: "talk-log__speaker", dir: "auto" }, speaker) : "", text);
         partialRow.classList.toggle("is-partial", !final);
         if (final) partialRow = null;
         return;
@@ -110,6 +110,7 @@ export function createConversationPanel({ toggle, signal }) {
       const row = h(
         "li",
         { class: ["talk-log__row", `talk-log__row--${role}`, !final && "is-partial"], dir: "auto" },
+        speaker ? h("span", { class: "talk-log__speaker", dir: "auto" }, speaker) : null,
         text
       );
       if (role === "user" && !final) partialRow = row;

@@ -49,7 +49,8 @@ class ConversationHandler(AsyncStreamHandler, ABC):
     last_activity_time: float
     last_idle_behavior_time: float
     _activity_observer: Callable[[str], None] | None = None
-    _transcript_observer: Callable[[str, str, bool], None] | None = None
+    # Called as (role, text, final), with a fourth argument, the speaker's name, when one is known.
+    _transcript_observer: Callable[..., None] | None = None
     _latency_observer: Callable[[dict[str, int | str | None]], None] | None = None
     _vad_observer: Callable[[VADStatus], None] | None = None
 
@@ -83,12 +84,15 @@ class ConversationHandler(AsyncStreamHandler, ABC):
         """Attach or detach an observer for local VAD diagnostics."""
         self._vad_observer = observer
 
-    def _emit_transcript(self, role: str, text: str, final: bool = True) -> None:
-        """Forward one transcript chunk to the observer, if attached."""
+    def _emit_transcript(self, role: str, text: str, final: bool = True, speaker: str | None = None) -> None:
+        """Forward one transcript chunk to the observer, if attached; ``speaker`` names who said a user turn."""
         observer = self._transcript_observer
         if observer is not None and text:
             try:
-                observer(role, text, final)
+                if speaker:
+                    observer(role, text, final, speaker)
+                else:
+                    observer(role, text, final)
             except Exception:
                 logger.debug("transcript observer raised (ignored)", exc_info=True)
 

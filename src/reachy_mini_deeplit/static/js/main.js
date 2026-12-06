@@ -14,6 +14,7 @@ import { mountTalkView } from "./views/talk.js";
 import { mountSettingsView } from "./views/settings.js";
 import { mountToolsView } from "./views/tools.js";
 import { mountMemoryView } from "./views/memory.js";
+import { mountSpeakersView } from "./views/speakers.js";
 import { mountAccessoryView } from "./views/accessory.js";
 
 const SETTINGS_RETURN_KEY = "settings-return-route";
@@ -64,6 +65,7 @@ function boot() {
       [ROUTES.SETTINGS]: (ctx) => mountSettingsView({ ...ctx, navigate: router.navigate }),
       [ROUTES.TOOLS]: (ctx) => mountToolsView(ctx),
       [ROUTES.MEMORY]: (ctx) => mountMemoryView(ctx),
+      [ROUTES.SPEAKERS]: (ctx) => mountSpeakersView(ctx),
       [ROUTES.ACCESSORY]: (ctx) => mountAccessoryView(ctx),
     },
     { fallback: ROUTES.TALK, outlet, onRouteChange: syncHeaderForRoute }
@@ -83,6 +85,13 @@ function boot() {
     memory.addEventListener("click", (event) => {
       event.preventDefault();
       router.navigate(ROUTES.MEMORY);
+    });
+  }
+  const speakers = $('[data-action="open-speakers"]');
+  if (speakers) {
+    speakers.addEventListener("click", (event) => {
+      event.preventDefault();
+      router.navigate(ROUTES.SPEAKERS);
     });
   }
   const gear = $('[data-action="open-settings"]');
@@ -146,6 +155,12 @@ function boot() {
       memory.classList.toggle("is-active", onMemory);
       if (onMemory) memory.setAttribute("aria-current", "page");
       else memory.removeAttribute("aria-current");
+    }
+    if (speakers) {
+      const onSpeakers = routeName === ROUTES.SPEAKERS;
+      speakers.classList.toggle("is-active", onSpeakers);
+      if (onSpeakers) speakers.setAttribute("aria-current", "page");
+      else speakers.removeAttribute("aria-current");
     }
     if (gear) {
       const onSettings = routeName === ROUTES.SETTINGS;

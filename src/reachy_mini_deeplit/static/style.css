@@ -1207,6 +1207,15 @@ button {
   color: var(--text);
 }
 
+.talk-log__speaker {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  margin-bottom: 0.15rem;
+}
+
 .talk-log__row--user.is-partial {
   color: var(--text-muted);
   font-style: italic;

@@ -3,7 +3,13 @@
 import logging
 from pathlib import Path
 
-from reachy_mini_deeplit.config import config, get_default_voice, is_azure_connection, get_speech_languages
+from reachy_mini_deeplit.config import (
+    config,
+    get_default_voice,
+    is_azure_connection,
+    get_speech_languages,
+    has_recognition_settings,
+)
 from reachy_mini_deeplit.memory import active_memory_scope, format_memory_for_prompt
 from reachy_mini_deeplit.profile_store import (
     DEFAULT_PROFILE_NAME,
@@ -40,6 +46,15 @@ never in every reply, and never the same words twice in a row.
 - If the character reminds or corrects the user about something (how to address it, a rule), do it at most \
 once in a conversation, then let it go.
 - Vary your words, jokes and facts from one reply to the next."""
+
+
+# With the voice-print service on, a system note after the user's words says which voice spoke them.
+PEOPLE_RULE = (
+    "Several people may talk in this room. A short system note after the user's words says which voice spoke "
+    'them, for example "Speaker 2 is speaking." Use it to keep track of who said what and not to mix people '
+    "up. The numbers only tell voices apart: never call anyone by a number, and do not guess names. With no "
+    "note, you do not know which voice spoke."
+)
 
 
 def _active_profile() -> ProfileDefinition:
@@ -97,10 +112,13 @@ def get_session_instructions(instance_path: str | Path | None = None) -> str:
             memory_prompt,
             f"# Character\n{instructions}",
             f"# Language\n{language_rule}" if language_rule else "",
+            f"# People\n{PEOPLE_RULE}" if has_recognition_settings() else "",
         ]
         return "\n\n".join(section for section in sections if section)
     if language_rule:
         instructions = f"{instructions}\n\n{language_rule}"
+    if has_recognition_settings():
+        instructions = f"{instructions}\n\n{PEOPLE_RULE}"
     if memory_prompt:
         return f"{memory_prompt}\n\n{instructions}"
     return instructions

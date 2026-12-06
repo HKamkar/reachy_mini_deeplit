@@ -59,7 +59,20 @@ from reachy_mini_deeplit.prompts import (
 )
 from reachy_mini_deeplit.gestures import GestureKind, GestureLibrary
 from reachy_mini_deeplit.streaming import AdditionalOutputs, audio_to_int16
+from reachy_mini_deeplit.recognition import (
+    SAMPLE_RATE as RECOGNITION_RATE,
+)
+from reachy_mini_deeplit.recognition import (
+    TURN_PREROLL_S,
+    IDENTIFY_TIMEOUT_S,
+    MicRing,
+    RecognitionError,
+    RecognitionClient,
+    wav_bytes,
+    client_from_config,
+)
 from reachy_mini_deeplit.audio.local_vad import SileroVAD
+from reachy_mini_deeplit.speaker_tracker import Heard, SpeakerTracker
 from reachy_mini_deeplit.tools.core_tools import (
     ACCESSORY_PERSONALITY_TOOL_NAME,
     ToolSpec,
@@ -112,6 +125,16 @@ GREETING_METADATA: Final = {"reachy_mini_deeplit": "greeting"}
 # On Azure the realtime model itself writes down what the user said, in a side request beside its spoken reply:
 # separate transcription models garbled Farsi words the realtime model heard right.
 USER_TEXT_KIND: Final = "user_text"
+# Event ids of the "which voice is speaking" notes, so a server that refuses them is not shown as an error.
+SPEAKER_NOTE_EVENT_PREFIX: Final = "deeplit_speaker_"
+# A turn longer than this is identified from its last part: enough for a voice print, a small upload.
+MAX_IDENTIFY_SECONDS: Final = 15.0
+# A turn is cut from the session's audio by when its speech events arrive, not by the server's audio_start_ms /
+# audio_end_ms: Azure's ran 1.5 times ahead of the audio sent (it counts the 24 kHz input as 16 kHz; seen live
+# 2026-12-06). Server VAD reports speech about 0.3 s into it (prefix padding) and its end after 0.5 s of silence;
+# the extra margins cover the network.
+TURN_START_LEAD_S: Final = 0.5
+TURN_END_TRAIL_S: Final = 0.4
 USER_TEXT_INSTRUCTIONS: Final = (
     "Write down exactly what the user said in the referenced audio, word for word, in the language and script "
     "they spoke. Output only their words: no quotes, no translation, no comment. If nothing intelligible was "
@@ -308,6 +331,19 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         self._replay_shown_scopes: set[str] = set()
         # Side requests for the user's words (Azure): response id → the user's audio item.
         self._user_text_requests: dict[str, str] = {}
+        # Which voice spoke each turn: the session's microphone audio, each turn's [start, end) sample positions,
+        # the voice print in flight by the user's audio item, and the voices heard so far (memory only, kept
+        # across reconnects, forgotten when the app restarts).
+        self._mic_ring = MicRing()
+        self._recognition: RecognitionClient | None = None
+        self._turn_bounds: dict[str, list[int | None]] = {}
+        self._speaker_tasks: dict[str, asyncio.Task[Heard | None]] = {}
+        self._voices = SpeakerTracker()
+        self._newest_user_item: str | None = None
+        self._speaker_notes_ok = True
+        self._background_tasks: set[asyncio.Task[None]] = set()
+        # Fixed when a session opens, with its turn detection: a change of settings applies from the next session.
+        self._session_waits_for_name = False
 
         # Debouncing for partial transcripts
         self.partial_transcript_task: asyncio.Task[None] | None = None
@@ -658,9 +694,11 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
     def _get_session_config(self, tool_specs: list[ToolSpec]) -> RealtimeSessionCreateRequestParam:
         """Return the session config for the Hugging Face or Azure OpenAI realtime backend."""
         language = get_session_language()
-        audio_input = RealtimeAudioConfigInputParam(
-            turn_detection=ServerVad(type="server_vad", interrupt_response=True),
-        )
+        # With recognition on Azure the app starts each reply itself, once it knows who spoke.
+        turn_detection = ServerVad(type="server_vad", interrupt_response=True)
+        if self._waits_for_name():
+            turn_detection["create_response"] = False
+        audio_input = RealtimeAudioConfigInputParam(turn_detection=turn_detection)
         if self._realtime_model is None:
             # The OpenAI SDK type only includes 24 kHz PCM, but the HF
             # compatible server uses rate=None for native 16 kHz mode.
@@ -816,11 +854,154 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         if not text:
             return
         self._mark_activity("user_transcription_completed")
-        await self.output_queue.put(AdditionalOutputs({"role": "user", "content": text}))
-        self._emit_transcript("user", text, True)
-        await self._save_turn("user", text, started_at)
+        await self._queue_user_turn(item_id, text, started_at)
         self._turn_had_reaction = False
         self._play_gesture(text, "react")
+
+    def _waits_for_name(self) -> bool:
+        """Return whether this session's replies wait for the speaker's name (Azure with recognition on)."""
+        return self._session_waits_for_name
+
+    def _reset_speaker_state(self) -> None:
+        """Forget the previous session's turns: the server's audio clock starts again at zero."""
+        self._mic_ring.reset()
+        self._turn_bounds.clear()
+        for task in self._speaker_tasks.values():
+            task.cancel()
+        self._speaker_tasks.clear()
+        self._newest_user_item = None
+        self._speaker_notes_ok = True
+
+    def _mark_turn_start(self, item_id: str, audio_start_ms: object = None) -> None:
+        """Remember where a user turn starts in the session's audio, from when speech_started arrived."""
+        self._newest_user_item = item_id
+        if self._recognition is None:
+            return
+        start = max(0, self._mic_ring.total - int(TURN_START_LEAD_S * RECOGNITION_RATE))
+        self._turn_bounds[item_id] = [start, None]
+        while len(self._turn_bounds) > 32:
+            self._turn_bounds.pop(next(iter(self._turn_bounds)))
+
+    def _mark_turn_end(self, item_id: str, audio_end_ms: object = None) -> None:
+        """Remember where a user turn ends in the session's audio, from when speech_stopped arrived."""
+        if self._recognition is None:
+            return
+        end = max(0, self._mic_ring.total - int(TURN_END_TRAIL_S * RECOGNITION_RATE))
+        bounds = self._turn_bounds.setdefault(item_id, [None, None])
+        bounds[1] = max(end, bounds[0] or 0)
+
+    def _start_identify(self, item_id: str) -> None:
+        """Ask the recognition service who spoke this turn, once per turn, in the background."""
+        if self._recognition is None or item_id in self._speaker_tasks:
+            return
+        start, end = self._turn_bounds.get(item_id, [None, None])
+        end = self._mic_ring.total if end is None else end
+        start = max(0, end - int(MAX_IDENTIFY_SECONDS * RECOGNITION_RATE)) if start is None else start
+        start = max(start - int(TURN_PREROLL_S * RECOGNITION_RATE), end - int(MAX_IDENTIFY_SECONDS * RECOGNITION_RATE))
+        audio = self._mic_ring.cut(max(0, start), end)
+        logger.debug(
+            "Voice print for %s: %.2f-%.2f s of the session (%.2f s sent so far), %d samples",
+            item_id,
+            start / RECOGNITION_RATE,
+            end / RECOGNITION_RATE,
+            self._mic_ring.total / RECOGNITION_RATE,
+            audio.size,
+        )
+        self._speaker_tasks[item_id] = asyncio.create_task(self._identify(item_id, audio, self._recognition))
+        while len(self._speaker_tasks) > 32:
+            self._speaker_tasks.pop(next(iter(self._speaker_tasks)))
+
+    async def _identify(self, item_id: str, audio: NDArray[np.int16], client: RecognitionClient) -> Heard | None:
+        """Get the turn's voice print and tell which voice spoke it; None when there is no print."""
+        if not audio.size:
+            return None
+        try:
+            print_ = await client.voiceprint(wav_bytes(audio))
+        except RecognitionError as exc:
+            logger.warning("Voice print failed: %s", exc)
+            return None
+        except Exception:
+            logger.exception("Voice print failed unexpectedly")
+            return None
+        if print_ is None:
+            return None  # too little speech in the turn
+        speaker = self._voices.hear(print_)
+        logger.info(
+            "Voice of the turn: %s (score %.2f%s)",
+            speaker.label or "not sure",
+            speaker.score,
+            ", new" if speaker.new else "",
+        )
+        if not self._waits_for_name():
+            # The reply is already on its way: tell the model for the turns that follow.
+            await self._add_speaker_note(item_id, speaker, after_reply=True)
+        return speaker
+
+    async def _speaker_for(self, item_id: str | None) -> Heard | None:
+        """Return which voice spoke a turn, waiting for a voice print still on its way, or None."""
+        task = self._speaker_tasks.get(item_id) if item_id is not None else None
+        if task is None:
+            return None
+        try:
+            return await asyncio.wait_for(asyncio.shield(task), IDENTIFY_TIMEOUT_S + 0.5)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            return None
+
+    async def _reply_after_name(self, item_id: str) -> None:
+        """Azure with recognition: start the reply once the voice is known, or the voice print gave up."""
+        speaker = await self._speaker_for(item_id)
+        if self.connection is None or self._newest_user_item not in (None, item_id):
+            # Someone spoke again meanwhile: that newer turn gets the reply.
+            return
+        await self._add_speaker_note(item_id, speaker, after_reply=False)
+        await self._safe_response_create()
+
+    async def _add_speaker_note(self, item_id: str, speaker: Heard | None, *, after_reply: bool) -> None:
+        """Tell the model which voice spoke: a note right after the user's words, where the server allows it."""
+        note = speaker.note() if speaker else None
+        connection = self.connection
+        if note is None or connection is None or not self._speaker_notes_ok:
+            return
+        if after_reply:
+            note = f"The user's last words before this were spoken by {speaker.label if speaker else 'someone'}."
+            if speaker is not None and speaker.new:
+                note += " That voice had not been heard before in this conversation."
+        kwargs: dict[str, Any] = {
+            "item": {"type": "message", "role": "system", "content": [{"type": "input_text", "text": note}]},
+            "event_id": f"{SPEAKER_NOTE_EVENT_PREFIX}{item_id}"[:64],
+        }
+        if not after_reply:
+            kwargs["previous_item_id"] = item_id
+        try:
+            await connection.conversation.item.create(**kwargs)
+        except Exception as exc:
+            logger.debug("Could not add the speaker note: %s", exc)
+
+    async def _queue_user_turn(self, item_id: str | None, text: str, started_at: int | None) -> None:
+        """Show and save a user turn now, or once its speaker lookup ends, without holding up the event loop."""
+        task = self._speaker_tasks.get(item_id) if item_id is not None else None
+        if task is None or task.done():
+            await self._show_user_turn(item_id, text, started_at)
+            return
+        pending = asyncio.create_task(self._show_user_turn(item_id, text, started_at))
+        self._background_tasks.add(pending)
+        pending.add_done_callback(self._background_tasks.discard)
+
+    async def _show_user_turn(self, item_id: str | None, text: str, started_at: int | None) -> None:
+        """Show a user turn with the voice that said it, once known; save it without: the numbers only hold now."""
+        speaker = await self._speaker_for(item_id)
+        label = speaker.label if speaker else None
+        message: dict[str, object] = {"role": "user", "content": text}
+        if label:
+            message["speaker"] = label
+        await self.output_queue.put(AdditionalOutputs(message))
+        self._emit_transcript("user", text, True, speaker=label)
+        await self._save_turn("user", text, started_at)
+
+    def reset_voices(self) -> None:
+        """Forget the voices heard so far: the next one is Speaker 1 again."""
+        self._voices.reset()
+        logger.info("Voices forgotten; the next one is Speaker 1")
 
     async def _save_turn(self, role: TurnRole, text: str, started_at: int | None) -> None:
         """Save one finished utterance to the conversation of the personality this session belongs to."""
@@ -1605,6 +1786,8 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         if self._realtime_model is not None:
             connect_kwargs["model"] = self._realtime_model
             self._mic_resampler = soxr.ResampleStream(self.SAMPLE_RATE, AZURE_SAMPLE_RATE, 1, dtype="int16")
+        self._recognition = client_from_config()
+        self._session_waits_for_name = self._realtime_model is not None and self._recognition is not None
         async with self.client.realtime.connect(**connect_kwargs) as conn:
             try:
                 # Saved and replayed on Azure only: the Hugging Face servers were never checked to accept replays.
@@ -1633,6 +1816,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             self._response_started_at.clear()
             self._unsaved_response_ids.clear()
             self._user_text_requests.clear()
+            self._reset_speaker_state()
             # Before the microphone reaches the session: no speech is interleaved with the replayed turns.
             await self._replay_conversation(conn)
             self._start_conversation_fold(delay=FOLD_OPEN_DELAY_S)
@@ -1663,13 +1847,20 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                     logger.debug("Realtime event: %s", event.type)
                     if self._realtime_model is not None and await self._handle_user_text_event(event):
                         continue
-                    if event.type == "input_audio_buffer.committed" and self._realtime_model is not None:
-                        await self._request_user_text(event.item_id)
+                    if event.type == "input_audio_buffer.committed":
+                        self._start_identify(event.item_id)
+                        if self._realtime_model is not None:
+                            await self._request_user_text(event.item_id)
+                            if self._waits_for_name():
+                                reply = asyncio.create_task(self._reply_after_name(event.item_id))
+                                self._background_tasks.add(reply)
+                                reply.add_done_callback(self._background_tasks.discard)
                     if event.type == "input_audio_buffer.speech_started":
                         self._mark_activity("user_speech_started")
                         item_id = getattr(event, "item_id", None)
                         if isinstance(item_id, str):
                             self._user_item_started_at[item_id] = _now_ms()
+                            self._mark_turn_start(item_id, getattr(event, "audio_start_ms", None))
                         self._turn_user_done_at = None
                         self._turn_response_created_at = None
                         self._turn_first_audio_at = None
@@ -1679,6 +1870,10 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
                     if event.type == "input_audio_buffer.speech_stopped":
                         self._mark_activity("user_speech_stopped")
+                        stopped_item = getattr(event, "item_id", None)
+                        if isinstance(stopped_item, str):
+                            self._mark_turn_end(stopped_item, getattr(event, "audio_end_ms", None))
+                            self._start_identify(stopped_item)
                         self._set_listening(server=False)
                         logger.debug("User speech stopped - server will auto-commit with VAD")
 
@@ -1793,9 +1988,9 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                         self._in_flight_tool_calls.clear()
                         self._tool_batch_needs_response = False
 
-                        await self.output_queue.put(AdditionalOutputs({"role": "user", "content": transcript}))
-                        self._emit_transcript("user", transcript, True)
-                        await self._save_turn("user", transcript, started_at)
+                        await self._queue_user_turn(
+                            item_id if isinstance(item_id, str) else None, transcript, started_at
+                        )
                         self._turn_had_reaction = False
                         self._play_gesture(transcript, "react")
 
@@ -1905,6 +2100,12 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                         msg = getattr(err, "message", str(err) if err else "unknown error")
                         code = getattr(err, "code", "") or getattr(err, "type", "")
 
+                        if str(getattr(err, "event_id", "") or "").startswith(SPEAKER_NOTE_EVENT_PREFIX):
+                            # This server does not take the "who is speaking" notes: names stay in the Talk view.
+                            if self._speaker_notes_ok:
+                                logger.info("The realtime server refused a speaker note (%s); not sending more", msg)
+                            self._speaker_notes_ok = False
+                            continue
                         if code == "conversation_already_has_active_response":
                             # response.create was rejected.  The sender worker
                             # is waiting on _response_done_event; when the active
@@ -1978,6 +2179,10 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         wire_frame = audio_frame if self._mic_resampler is None else self._mic_resampler.resample_chunk(audio_frame)
 
         connection = self.connection
+        if connection is not None and sample_rate == RECOGNITION_RATE:
+            # Every frame, even when the 24 kHz resampler holds it back for a later chunk: the session hears all
+            # of them, and a turn cut from a ring that skipped those would come out short and full of gaps.
+            self._mic_ring.append(audio_frame)
         if connection and wire_frame.size:
             # Send to the realtime input buffer (guard against races during reconnect).
             try:

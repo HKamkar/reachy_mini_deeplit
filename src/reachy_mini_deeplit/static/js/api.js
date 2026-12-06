@@ -148,6 +148,12 @@ export const moveMemoryFact = (id, from, to) => rpcCall("memory.move", { id, fro
 export const clearMemoryFacts = (scope) => rpcCall("memory.clear", { scope });
 export const forgetConversation = (scope) => rpcCall("memory.forget_conversation", { scope });
 export const getMicState = () => rpcCall("conversation.mic", {});
+
+// Telling the voices in the room apart, with the voice-print service.
+export const getSpeakersConfig = () => rpcCall("speakers.config");
+export const setSpeakersConfig = (changes) => rpcCall("speakers.set_config", changes);
+export const checkSpeakersService = () => rpcCall("speakers.check", {}, { timeoutMs: 20000 });
+export const resetSpeakers = () => rpcCall("speakers.reset");
 export const setMicMuted = (muted) => rpcCall("conversation.mic", { muted });
 
 export const listVoices = () => rpcCall("voices.list");

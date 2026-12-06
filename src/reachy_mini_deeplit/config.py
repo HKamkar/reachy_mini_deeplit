@@ -149,6 +149,9 @@ HF_REALTIME_SESSION_PROXY_URL = "https://pollen-robotics-reachy-mini-realtime-ur
 AZURE_CONNECTION_MODE = "azure"
 AZURE_OPENAI_ENDPOINT_ENV = "AZURE_OPENAI_ENDPOINT"
 AZURE_OPENAI_API_KEY_ENV = "AZURE_OPENAI_API_KEY"
+# The household's voice and face recognition service (services/deeplit_recognition), when one is set up.
+RECOGNITION_URL_ENV = "DEEPLIT_RECOGNITION_URL"
+RECOGNITION_API_KEY_ENV = "DEEPLIT_RECOGNITION_API_KEY"
 AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV = "AZURE_OPENAI_REALTIME_DEPLOYMENT"
 # The OpenAI Realtime voices, the only ones Azure OpenAI realtime offers.
 AZURE_AVAILABLE_VOICES: list[str] = [
@@ -478,6 +481,9 @@ class Config:
     HF_TOKEN = os.getenv("HF_TOKEN")  # Optional, falls back to hf auth login if not set
     AZURE_OPENAI_ENDPOINT = os.getenv(AZURE_OPENAI_ENDPOINT_ENV)
     AZURE_OPENAI_API_KEY = os.getenv(AZURE_OPENAI_API_KEY_ENV)
+    RECOGNITION_URL = os.getenv(RECOGNITION_URL_ENV)
+    RECOGNITION_API_KEY = os.getenv(RECOGNITION_API_KEY_ENV)
+    RECOGNITION_ENABLED = _env_flag("DEEPLIT_RECOGNITION_ENABLED", default=True)
     AZURE_OPENAI_REALTIME_DEPLOYMENT = os.getenv(AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV)
 
     logger.debug(
@@ -593,6 +599,9 @@ def refresh_runtime_config_from_env() -> None:
     config.HF_TOKEN = os.getenv("HF_TOKEN")
     config.AZURE_OPENAI_ENDPOINT = os.getenv(AZURE_OPENAI_ENDPOINT_ENV)
     config.AZURE_OPENAI_API_KEY = os.getenv(AZURE_OPENAI_API_KEY_ENV)
+    config.RECOGNITION_URL = os.getenv(RECOGNITION_URL_ENV)
+    config.RECOGNITION_API_KEY = os.getenv(RECOGNITION_API_KEY_ENV)
+    config.RECOGNITION_ENABLED = _env_flag("DEEPLIT_RECOGNITION_ENABLED", default=True)
     config.AZURE_OPENAI_REALTIME_DEPLOYMENT = os.getenv(AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV)
     config.REACHY_MINI_CUSTOM_PROFILE = LOCKED_PROFILE or os.getenv("REACHY_MINI_CUSTOM_PROFILE")
     config.MEMORY_ENABLED = _env_flag(MEMORY_ENABLED_ENV, default=True)
@@ -668,6 +677,15 @@ def resolve_instance_path(legacy: Path) -> Path:
         logger.warning("Instance path %s is unusable (%s); falling back to %s", target, exc, legacy)
         return legacy
     return target
+
+
+def has_recognition_settings() -> bool:
+    """Return whether the voice and face recognition service is set up and switched on."""
+    return bool(
+        config.RECOGNITION_ENABLED
+        and (config.RECOGNITION_URL or "").strip()
+        and (config.RECOGNITION_API_KEY or "").strip()
+    )
 
 
 def is_azure_connection() -> bool:
