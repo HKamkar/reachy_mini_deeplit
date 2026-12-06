@@ -134,7 +134,6 @@ def test_azure_connection_needs_endpoint_key_and_deployment(monkeypatch: pytest.
     monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://robot.openai.azure.com")
     monkeypatch.setenv("AZURE_OPENAI_API_KEY", "secret")
     monkeypatch.setenv("AZURE_OPENAI_REALTIME_DEPLOYMENT", "gpt-realtime-2.1")
-    monkeypatch.delenv("AZURE_OPENAI_TRANSCRIPTION_MODEL", raising=False)
     # Restored after the test: the reloads below rewrite the shared runtime config.
     for name in ("HF_REALTIME_CONNECTION_MODE", *(n for n in vars(config.Config) if n.startswith("AZURE_"))):
         monkeypatch.setattr(config.config, name, getattr(config.config, name))
@@ -142,7 +141,6 @@ def test_azure_connection_needs_endpoint_key_and_deployment(monkeypatch: pytest.
 
     selection = config.get_hf_connection_selection()
     assert (selection.mode, selection.has_target) == ("azure", True)
-    assert config.config.AZURE_OPENAI_TRANSCRIPTION_MODEL == config.AZURE_DEFAULT_TRANSCRIPTION_MODEL
 
     monkeypatch.setenv(missing, " ")
     config.refresh_runtime_config_from_env()

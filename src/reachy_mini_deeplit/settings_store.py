@@ -50,7 +50,6 @@ class AppSettings:
     azure_endpoint: str | None = None
     azure_deployment: str | None = None
     azure_api_key: str | None = None
-    azure_transcription_model: str | None = None
 
 
 def _settings_path(instance_path: str | Path | None) -> Path | None:
@@ -116,7 +115,6 @@ def _read_unlocked(path: Path | None) -> AppSettings:
         azure_endpoint=_text(payload, "azure_endpoint"),
         azure_deployment=_text(payload, "azure_deployment"),
         azure_api_key=_text(payload, "azure_api_key"),
-        azure_transcription_model=_text(payload, "azure_transcription_model"),
     )
 
 
@@ -179,8 +177,6 @@ def apply_settings_to_runtime(settings: AppSettings) -> None:
         config.AZURE_OPENAI_REALTIME_DEPLOYMENT = settings.azure_deployment
     if settings.azure_api_key is not None:
         config.AZURE_OPENAI_API_KEY = settings.azure_api_key
-    if settings.azure_transcription_model is not None:
-        config.AZURE_OPENAI_TRANSCRIPTION_MODEL = settings.azure_transcription_model
 
 
 def load_settings_into_runtime(instance_path: str | Path | None) -> AppSettings:

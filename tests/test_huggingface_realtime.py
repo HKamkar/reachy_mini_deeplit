@@ -238,6 +238,8 @@ class _FakeEvent:
             fields.setdefault("response", SimpleNamespace(id="response-1", metadata=None))
         if event_type.startswith("response.output_audio"):
             fields.setdefault("response_id", "response-1")
+            fields.setdefault("item_id", "reply-item-1")
+            fields.setdefault("content_index", 0)
         self.__dict__.update(fields)
 
 
@@ -1889,7 +1891,6 @@ def _azure_settings(monkeypatch: Any) -> None:
     monkeypatch.setattr(config, "AZURE_OPENAI_ENDPOINT", "https://robot.openai.azure.com/")
     monkeypatch.setattr(config, "AZURE_OPENAI_API_KEY", "azure-secret")
     monkeypatch.setattr(config, "AZURE_OPENAI_REALTIME_DEPLOYMENT", "gpt-realtime-2.1")
-    monkeypatch.setattr(config, "AZURE_OPENAI_TRANSCRIPTION_MODEL", "whisper-1")
 
 
 @pytest.mark.asyncio
@@ -1927,11 +1928,11 @@ async def test_build_realtime_client_azure_requires_its_settings(monkeypatch: An
         await _plain_handler()._build_realtime_client()
 
 
-@pytest.mark.parametrize(("language", "expected"), [("auto", None), ("nl", "nl")])
-def test_azure_session_uses_24khz_pcm_and_an_openai_voice(
-    monkeypatch: Any, language: str, expected: str | None
+@pytest.mark.parametrize("language", ["auto", "nl"])
+def test_azure_session_uses_24khz_pcm_an_openai_voice_and_no_transcription_model(
+    monkeypatch: Any, language: str
 ) -> None:
-    """Azure sessions use 24 kHz PCM, OpenAI's default voice, and leave "auto" out of the transcription."""
+    """Azure sessions use 24 kHz PCM and OpenAI's default voice; the realtime model writes the user's words."""
     _azure_settings(monkeypatch)
     monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", language)
     monkeypatch.setattr(config, "PROFILE_LANGUAGES", {})
@@ -1943,8 +1944,8 @@ def test_azure_session_uses_24khz_pcm_and_an_openai_voice(
     assert audio["input"]["format"] == {"type": "audio/pcm", "rate": 24000}
     assert audio["output"]["format"] == {"type": "audio/pcm", "rate": 24000}
     assert audio["output"]["voice"] == "cedar"
-    assert audio["input"]["transcription"]["model"] == "whisper-1"
-    assert audio["input"]["transcription"].get("language") == expected
+    assert "transcription" not in audio["input"]
+    assert audio["input"]["turn_detection"]["type"] == "server_vad"
 
 
 @pytest.mark.asyncio
@@ -2006,8 +2007,8 @@ async def test_azure_reply_audio_plays_at_16khz_without_losing_the_tail(monkeypa
     assert handler._reply_resampler is None
 
 
-def test_azure_session_in_farsi_tells_the_model_and_the_transcription(monkeypatch: Any) -> None:
-    """A Farsi conversation sets the transcription language and tells the model to speak Persian."""
+def test_azure_session_in_farsi_tells_the_model(monkeypatch: Any) -> None:
+    """A Farsi conversation tells the model to speak Persian."""
     _azure_settings(monkeypatch)
     monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", "fa")
     monkeypatch.setattr(config, "PROFILE_LANGUAGES", {})
@@ -2016,7 +2017,6 @@ def test_azure_session_in_farsi_tells_the_model_and_the_transcription(monkeypatc
 
     session = handler._get_session_config([])
 
-    assert session["audio"]["input"]["transcription"]["language"] == "fa"
     assert "Speak only Persian, starting with your first greeting" in session["instructions"]
 
 
@@ -2090,11 +2090,12 @@ async def test_azure_session_saves_each_finished_turn_in_spoken_order(monkeypatc
         monkeypatch,
         (
             _FakeEvent("input_audio_buffer.speech_started", item_id="item-1"),
+            _FakeEvent("input_audio_buffer.committed", item_id="item-1"),
             _FakeEvent("response.created"),
+            _user_text_created("item-1"),
             _FakeEvent("response.output_audio_transcript.done", transcript="Hello, human."),
-            _FakeEvent(
-                "conversation.item.input_audio_transcription.completed", item_id="item-1", transcript="Hi robot"
-            ),
+            _FakeEvent("response.output_text.done", response_id="user-text-1", text="Hi robot"),
+            _FakeEvent("response.done", response=SimpleNamespace(id="user-text-1", status="completed")),
         ),
     )
     handler._realtime_model = "gpt-realtime-2.1-mini"
@@ -2103,6 +2104,133 @@ async def test_azure_session_saves_each_finished_turn_in_spoken_order(monkeypatc
 
     turns = recent_turns(None, "default")
     assert [(turn.role, turn.text) for turn in turns] == [("user", "Hi robot"), ("assistant", "Hello, human.")]
+
+
+def _user_text_created(item_id: str, response_id: str = "user-text-1") -> _FakeEvent:
+    """Return the server's response.created for the side request that writes down the user's words."""
+    metadata = {"reachy_mini_deeplit": hf_mod.USER_TEXT_KIND, "item_id": item_id}
+    return _FakeEvent("response.created", response=SimpleNamespace(id=response_id, metadata=metadata))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("language", "hint"), [("auto", None), ("fa", "They speak Persian.")])
+async def test_azure_asks_the_realtime_model_for_the_user_words_beside_its_reply(
+    monkeypatch: Any, language: str, hint: str | None
+) -> None:
+    """A finished user turn gets a text-only side request over its own audio, outside the conversation."""
+    _azure_settings(monkeypatch)
+    monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", language)
+    monkeypatch.setattr(config, "PROFILE_LANGUAGES", {})
+    handler = _plain_handler()
+    handler._realtime_model = "gpt-realtime-2.1"
+    handler.connection = MagicMock()
+    handler.connection.response.create = AsyncMock()
+    handler._tool_batch_needs_response = True
+
+    await handler._request_user_text("item-7")
+
+    request = handler.connection.response.create.await_args.kwargs["response"]
+    assert request["conversation"] == "none"
+    assert request["output_modalities"] == ["text"]
+    assert request["input"][0] == {"type": "item_reference", "id": "item-7"}
+    ask = request["input"][1]
+    assert (ask["role"], ask["content"][0]["type"]) == ("user", "input_text")
+    assert ask["content"][0]["text"].startswith(hf_mod.USER_TEXT_REQUEST)
+    assert ("Persian script" in ask["content"][0]["text"]) is (hint is not None)
+    assert request["tool_choice"] == "none"
+    assert request["metadata"] == {"reachy_mini_deeplit": "user_text", "item_id": "item-7"}
+    assert request["instructions"].startswith(hf_mod.USER_TEXT_INSTRUCTIONS)
+    assert request["instructions"].endswith(hint or hf_mod.USER_TEXT_INSTRUCTIONS)
+    assert handler._turn_user_done_at is not None
+    assert handler._tool_batch_needs_response is False
+
+
+@pytest.mark.asyncio
+async def test_azure_user_words_request_that_fails_leaves_the_session_running(monkeypatch: Any) -> None:
+    """A refused side request costs the user's text for that turn, nothing more."""
+    _azure_settings(monkeypatch)
+    handler = _plain_handler()
+    handler._realtime_model = "gpt-realtime-2.1"
+    handler.connection = MagicMock()
+    handler.connection.response.create = AsyncMock(side_effect=RuntimeError("socket closed"))
+
+    await handler._request_user_text("item-1")  # no exception
+
+
+@pytest.mark.asyncio
+async def test_azure_user_words_show_once_and_leave_the_spoken_reply_alone(monkeypatch: Any) -> None:
+    """The side request's text is the user's line; its start and end do not touch the reply in progress."""
+    _azure_settings(monkeypatch)
+    handler = _session_handler(
+        monkeypatch,
+        (
+            _FakeEvent("input_audio_buffer.speech_started", item_id="item-1"),
+            _FakeEvent("input_audio_buffer.committed", item_id="item-1"),
+            _FakeEvent("response.created"),
+            _user_text_created("item-1"),
+            _FakeEvent("response.output_text.delta", response_id="user-text-1", delta="Hi"),
+            _FakeEvent("response.output_text.done", response_id="user-text-1", text="  Hi robot \n"),
+            _FakeEvent("response.done", response=SimpleNamespace(id="user-text-1", status="completed")),
+        ),
+    )
+    handler._realtime_model = "gpt-realtime-2.1"
+    shown: list[tuple[str, str, bool]] = []
+    handler.set_transcript_observer(lambda role, text, final: shown.append((role, text, final)))
+    seen_active: list[str | None] = []
+    original = handler._take_user_text
+
+    async def _spy(item_id: str, text: str) -> None:
+        seen_active.append(handler._active_response_id)
+        await original(item_id, text)
+
+    monkeypatch.setattr(handler, "_take_user_text", _spy)
+
+    await handler._run_realtime_session()
+
+    assert {"role": "user", "content": "Hi robot"} in _messages(_drain(handler))
+    assert ("user", "Hi robot", True) in shown
+    assert seen_active == ["response-1"]
+    assert handler._user_text_requests == {}
+    assert handler._user_item_started_at == {}
+
+
+@pytest.mark.asyncio
+async def test_azure_user_words_request_that_hears_nothing_shows_nothing(monkeypatch: Any) -> None:
+    """Silence or noise comes back as empty text, which is neither shown nor saved."""
+    _azure_settings(monkeypatch)
+    monkeypatch.setattr(config, "MEMORY_ENABLED", True)
+    handler = _session_handler(
+        monkeypatch,
+        (
+            _FakeEvent("input_audio_buffer.speech_started", item_id="item-1"),
+            _FakeEvent("input_audio_buffer.committed", item_id="item-1"),
+            _user_text_created("item-1"),
+            _FakeEvent("response.output_text.done", response_id="user-text-1", text="   "),
+            _FakeEvent("response.done", response=SimpleNamespace(id="user-text-1", status="completed")),
+        ),
+    )
+    handler._realtime_model = "gpt-realtime-2.1"
+
+    await handler._run_realtime_session()
+
+    assert not [m for m in _messages(_drain(handler)) if m.get("role") == "user"]
+    assert saved_turns(None, "default") == []
+
+
+@pytest.mark.asyncio
+async def test_hugging_face_session_sends_no_user_words_request(monkeypatch: Any) -> None:
+    """The Hugging Face servers transcribe on their own; a committed turn asks them for nothing extra."""
+    handler = _session_handler(monkeypatch, (_FakeEvent("input_audio_buffer.committed", item_id="item-1"),))
+    requested: list[str] = []
+
+    async def _record(item_id: str) -> None:
+        requested.append(item_id)
+
+    monkeypatch.setattr(handler, "_request_user_text", _record)
+
+    await handler._run_realtime_session()
+
+    assert requested == []
 
 
 @pytest.mark.asyncio
@@ -2289,3 +2417,125 @@ async def test_summarize_conversation_asks_for_a_short_text_summary(monkeypatch:
     failing = _make_fake_realtime_client(events=(_FakeEvent("response.done"),))
     with pytest.raises(RuntimeError):
         await hf_mod.summarize_conversation(failing, "gpt-realtime-2.1-mini", "", [Turn("user", "hi", 1)])
+
+
+@pytest.mark.asyncio
+async def test_a_session_the_server_ends_is_reopened(monkeypatch: Any) -> None:
+    """Azure ends every session after 60 minutes; the robot must not stop listening when it does."""
+    handler = _plain_handler()
+    monkeypatch.setattr(handler, "_build_realtime_client", AsyncMock(return_value=MagicMock()))
+    monkeypatch.setattr(hf_mod, "SESSION_HEALTHY_S", 0.0)
+    runs: list[int] = []
+
+    async def run_session() -> None:
+        runs.append(len(runs))
+        handler._session_ended_by_server = len(runs) < 3
+
+    monkeypatch.setattr(handler, "_run_realtime_session", run_session)
+
+    await handler.start_up()
+
+    assert runs == [0, 1, 2]
+
+
+@pytest.mark.asyncio
+async def test_a_server_that_closes_every_new_session_at_once_is_given_up_on(monkeypatch: Any) -> None:
+    """Sessions that end as soon as they open are retried with a pause, three times, then reported."""
+    handler = _plain_handler()
+    monkeypatch.setattr(handler, "_build_realtime_client", AsyncMock(return_value=MagicMock()))
+    pauses = AsyncMock()
+    monkeypatch.setattr(hf_mod.asyncio, "sleep", pauses)
+    runs: list[int] = []
+
+    async def run_session() -> None:
+        runs.append(len(runs))
+        handler._session_ended_by_server = True
+
+    monkeypatch.setattr(handler, "_run_realtime_session", run_session)
+
+    with pytest.raises(RuntimeError, match="keeps closing"):
+        await handler.start_up()
+
+    assert len(runs) == 3
+    assert pauses.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_dropped_connections_hours_apart_never_add_up_to_giving_up(monkeypatch: Any) -> None:
+    """Each drop after a healthy session starts the count afresh, so a day of WiFi hiccups is survived."""
+    handler = _plain_handler()
+    monkeypatch.setattr(handler, "_build_realtime_client", AsyncMock(return_value=MagicMock()))
+    monkeypatch.setattr(hf_mod, "SESSION_HEALTHY_S", 0.0)
+    monkeypatch.setattr(hf_mod.asyncio, "sleep", AsyncMock())
+    runs: list[int] = []
+
+    async def run_session() -> None:
+        runs.append(len(runs))
+        if len(runs) <= 5:
+            raise hf_mod.ConnectionClosedError(None, None)
+
+    monkeypatch.setattr(handler, "_run_realtime_session", run_session)
+
+    await handler.start_up()
+
+    assert len(runs) == 6
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("stopping", "ended_by_server"), [(False, True), (True, False)])
+async def test_a_clean_end_of_the_event_stream_is_the_server_unless_the_app_is_stopping(
+    monkeypatch: Any, stopping: bool, ended_by_server: bool
+) -> None:
+    """The stream ends cleanly both when the server closes it and when shutdown does; only the first reopens."""
+    handler = _session_handler(monkeypatch, ())
+    handler._stopping = stopping
+
+    await handler._run_realtime_session()
+
+    assert handler._session_ended_by_server is ended_by_server
+
+
+def _azure_reply_playing(monkeypatch: Any, *, queued_ms: float, still_to_play_s: float) -> HuggingFaceRealtimeHandler:
+    _azure_settings(monkeypatch)
+    handler = _plain_handler()
+    handler._realtime_model = "gpt-realtime-2.1"
+    handler.connection = MagicMock()
+    handler.connection.conversation.item.truncate = AsyncMock()
+    handler.connection.response.cancel = AsyncMock()
+    handler._reply_audio_item = ("reply-item-9", 0)
+    handler._reply_audio_item_ms = queued_ms
+    handler._reply_audio_ends_at = time.monotonic() + still_to_play_s
+    return handler
+
+
+@pytest.mark.asyncio
+async def test_azure_interruption_cuts_the_reply_down_to_what_was_heard(monkeypatch: Any) -> None:
+    """Three seconds written, one second heard: the model keeps only that second of its reply."""
+    handler = _azure_reply_playing(monkeypatch, queued_ms=3000, still_to_play_s=2.0)
+
+    await handler._interrupt_playback()
+
+    kwargs = handler.connection.conversation.item.truncate.await_args.kwargs
+    assert (kwargs["item_id"], kwargs["content_index"]) == ("reply-item-9", 0)
+    assert 900 <= kwargs["audio_end_ms"] <= 1000
+
+
+@pytest.mark.asyncio
+async def test_azure_interruption_after_the_reply_was_fully_heard_cuts_nothing(monkeypatch: Any) -> None:
+    """Speaking up after the robot finished is a new turn, not an interruption of the last reply."""
+    handler = _azure_reply_playing(monkeypatch, queued_ms=3000, still_to_play_s=-1.0)
+
+    await handler._interrupt_playback()
+
+    handler.connection.conversation.item.truncate.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_hugging_face_interruption_cuts_nothing(monkeypatch: Any) -> None:
+    """The Hugging Face servers stop writing when interrupted, so their replies need no cutting."""
+    handler = _azure_reply_playing(monkeypatch, queued_ms=3000, still_to_play_s=2.0)
+    handler._realtime_model = None
+
+    await handler._interrupt_playback()
+
+    handler.connection.conversation.item.truncate.assert_not_awaited()

@@ -19,12 +19,14 @@ from numpy.typing import NDArray
 from huggingface_hub import get_token
 from typing_extensions import Literal, TypedDict
 from openai.types.realtime import (
+    RealtimeServerEvent,
     AudioTranscriptionParam,
     RealtimeAudioConfigParam,
     RealtimeToolsConfigParam,
     RealtimeFunctionToolParam,
     RealtimeAudioConfigInputParam,
     RealtimeAudioConfigOutputParam,
+    RealtimeResponseCreateParamsParam,
     RealtimeSessionCreateRequestParam,
     RealtimeConversationItemUserMessageParam,
     RealtimeConversationItemAssistantMessageParam,
@@ -43,6 +45,7 @@ from reachy_mini_deeplit.config import (
     is_azure_connection,
     get_available_voices,
     get_hf_direct_ws_url,
+    get_speech_languages,
     parse_hf_realtime_url,
     get_hf_connection_selection,
     parse_azure_openai_endpoint,
@@ -94,6 +97,8 @@ _RESPONSE_DONE_TIMEOUT: Final[float] = 30.0
 _RESPONSE_REJECTION_RETRY_DELAY: Final[float] = 0.5
 # A microphone frame that cannot be sent for this long means a dead link.
 AUDIO_SEND_TIMEOUT_S: Final[float] = 5.0
+# A session that lived this long was healthy: its end, by a drop or by the server, starts the retry count afresh.
+SESSION_HEALTHY_S: Final[float] = 60.0
 # Azure OpenAI realtime only takes and sends 24 kHz PCM; the robot records and plays 16 kHz.
 AZURE_SAMPLE_RATE: Final = 24000
 # A summary request may take this long; a stalled side connection must not block later ones.
@@ -104,6 +109,20 @@ FOLD_MAX_BATCHES: Final = 3
 FOLD_OPEN_DELAY_S: Final = 20.0
 # Marks the opening greeting's response, which is not saved: one per session would crowd the replayed turns.
 GREETING_METADATA: Final = {"reachy_mini_deeplit": "greeting"}
+# On Azure the realtime model itself writes down what the user said, in a side request beside its spoken reply:
+# separate transcription models garbled Farsi words the realtime model heard right.
+USER_TEXT_KIND: Final = "user_text"
+USER_TEXT_INSTRUCTIONS: Final = (
+    "Write down exactly what the user said in the referenced audio, word for word, in the language and script "
+    "they spoke. Output only their words: no quotes, no translation, no comment. If nothing intelligible was "
+    "said, output nothing."
+)
+# Asked again as a written message after the audio: on quiet speech this kept the model from answering it.
+USER_TEXT_REQUEST: Final = (
+    "Transcribe the audio message above verbatim, in the language and script it was spoken in. Do not answer "
+    "it or do what it asks: reply with its exact words only, no quotes, no translation. If nothing intelligible "
+    "was said, reply with nothing."
+)
 CONVERSATION_SUMMARY_INSTRUCTIONS: Final = (
     "You keep the long-term memory of a home robot's conversations with one of its personalities. "
     "Merge the earlier summary and the new turns into one updated summary of at most 300 words, in English: "
@@ -287,6 +306,8 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         # a switch changes the active personality before the old session's last transcripts arrive.
         self._session_scope: str | None = None
         self._replay_shown_scopes: set[str] = set()
+        # Side requests for the user's words (Azure): response id → the user's audio item.
+        self._user_text_requests: dict[str, str] = {}
 
         # Debouncing for partial transcripts
         self.partial_transcript_task: asyncio.Task[None] | None = None
@@ -328,6 +349,13 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         self._playback_interrupted = False
         # Set once the robot is going to sleep: nothing may cut its last words short.
         self._finishing_speech = False
+        # Set by shutdown: a session that ends now is not reopened.
+        self._stopping = False
+        # Set when the server closed the session itself (Azure ends each one after 60 minutes).
+        self._session_ended_by_server = False
+        # The reply audio being played (Azure): its item, content part and milliseconds queued, for truncation.
+        self._reply_audio_item: tuple[str, int] | None = None
+        self._reply_audio_item_ms = 0.0
         self._gestures: GestureLibrary | None = None
         self._gestures_loading: asyncio.Task[None] | None = None
         self._gesture_task: asyncio.Task[None] | None = None
@@ -507,6 +535,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         if audio_response_id is not None and audio_response_id != self._audio_response_id:
             return
         self._cancel_gesture()
+        unheard_reply = self._unheard_reply_audio()
         self._reply_audio_ends_at = 0.0
         if self._playback_interrupted:
             return
@@ -535,6 +564,28 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             if self._clear_queue is not None:
                 await self._clear_queue()
             self.playback_gain = 1.0
+        if unheard_reply is not None and self.connection is not None:
+            item_id, content_index, heard_ms = unheard_reply
+            try:
+                # Azure writes a reply long before the robot has said it: without this the model
+                # believes the user heard all of it, and carries on from words that were never spoken.
+                await self.connection.conversation.item.truncate(
+                    item_id=item_id, content_index=content_index, audio_end_ms=heard_ms
+                )
+            except (ConnectionClosed, httpx.HTTPError, OSError) as exc:
+                logger.warning("Failed to cut the interrupted reply down to what was heard: %s", exc)
+
+    def _unheard_reply_audio(self) -> tuple[str, int, int] | None:
+        """Return the reply item still playing and how much of it was heard, on Azure; None otherwise."""
+        if self._realtime_model is None or self._reply_audio_item is None:
+            return None
+        still_to_play_ms = max(0.0, self._reply_audio_ends_at - time.monotonic()) * 1000
+        if still_to_play_ms <= 0:
+            return None
+        item_id, content_index = self._reply_audio_item
+        self._reply_audio_item = None
+        heard_ms = int(max(0.0, self._reply_audio_item_ms - still_to_play_ms))
+        return item_id, content_index, heard_ms
 
     @staticmethod
     def _sanitize_tool_result_for_model(tool_name: str, tool_result: dict[str, Any]) -> dict[str, Any]:
@@ -607,27 +658,23 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
     def _get_session_config(self, tool_specs: list[ToolSpec]) -> RealtimeSessionCreateRequestParam:
         """Return the session config for the Hugging Face or Azure OpenAI realtime backend."""
         language = get_session_language()
-        audio_format: AudioPCM | HFNativeRateAudioPCM
+        audio_input = RealtimeAudioConfigInputParam(
+            turn_detection=ServerVad(type="server_vad", interrupt_response=True),
+        )
         if self._realtime_model is None:
             # The OpenAI SDK type only includes 24 kHz PCM, but the HF
             # compatible server uses rate=None for native 16 kHz mode.
-            audio_format = _native_rate_audio_pcm()
-            transcription = AudioTranscriptionParam(model="gpt-4o-transcribe", language=language)
+            audio_format: AudioPCM | HFNativeRateAudioPCM = _native_rate_audio_pcm()
+            audio_input["transcription"] = AudioTranscriptionParam(model="gpt-4o-transcribe", language=language)
         else:
+            # No transcription model: the realtime model writes the user's words down itself (_request_user_text).
             audio_format = AudioPCM(type="audio/pcm", rate=AZURE_SAMPLE_RATE)
-            # OpenAI transcription takes an ISO-639-1 code or no language at all, never "auto".
-            transcription = AudioTranscriptionParam(model=config.AZURE_OPENAI_TRANSCRIPTION_MODEL)
-            if language != "auto":
-                transcription["language"] = language
+        audio_input["format"] = audio_format  # type: ignore[typeddict-item]
         return RealtimeSessionCreateRequestParam(
             type="realtime",
             instructions=get_session_instructions(self.instance_path),
             audio=RealtimeAudioConfigParam(
-                input=RealtimeAudioConfigInputParam(
-                    format=audio_format,  # type: ignore[typeddict-item]
-                    transcription=transcription,
-                    turn_detection=ServerVad(type="server_vad", interrupt_response=True),
-                ),
+                input=audio_input,
                 output=RealtimeAudioConfigOutputParam(
                     format=audio_format,  # type: ignore[typeddict-item]
                     voice=self.get_current_voice(),
@@ -704,6 +751,76 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         )
         logger.info("Refreshed session instructions")
         return True
+
+    async def _request_user_text(self, item_id: str) -> None:
+        """Start a user turn and ask the realtime model, beside its spoken reply, for the user's words (Azure)."""
+        # What the transcription-completed event does on the Hugging Face servers, at the end of the user's turn.
+        self._mark_activity("user_turn_committed")
+        self._turn_user_done_at = time.perf_counter()
+        self._turn_response_created_at = None
+        self._turn_first_audio_at = None
+        self._in_flight_tool_calls.clear()
+        self._tool_batch_needs_response = False
+        if self.connection is None:
+            return
+        instructions = USER_TEXT_INSTRUCTIONS
+        ask = USER_TEXT_REQUEST
+        language = get_session_language()
+        if language != "auto":
+            name = next((choice.name for choice in get_speech_languages() if choice.code == language), language)
+            instructions = f"{instructions} They speak {name}."
+            ask = f"{ask} It is {name}, written in {name} script."
+        request: RealtimeResponseCreateParamsParam = {
+            "conversation": "none",
+            "output_modalities": ["text"],
+            "instructions": instructions,
+            "input": [
+                {"type": "item_reference", "id": item_id},  # type: ignore[list-item]  # the SDK types omit item references
+                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": ask}]},
+            ],
+            "tool_choice": "none",
+            "metadata": {"reachy_mini_deeplit": USER_TEXT_KIND, "item_id": item_id},
+        }
+        try:
+            await self.connection.response.create(response=request)
+        except Exception as exc:
+            logger.warning("Could not ask the realtime model for the user's words: %s", exc)
+
+    async def _handle_user_text_event(self, event: RealtimeServerEvent) -> bool:
+        """Take the events of a side request for the user's words; return whether the event was one."""
+        if event.type == "response.created":
+            metadata = event.response.metadata or {}
+            if metadata.get("reachy_mini_deeplit") != USER_TEXT_KIND or event.response.id is None:
+                return False
+            self._user_text_requests[event.response.id] = metadata.get("item_id", "")
+            return True
+        if event.type == "response.done":
+            if event.response.id not in self._user_text_requests:
+                return False
+            item_id = self._user_text_requests.pop(event.response.id)
+            self._user_item_started_at.pop(item_id, None)
+            if event.response.status != "completed":
+                logger.warning("The request for the user's words ended %s", event.response.status)
+            return True
+        response_id = getattr(event, "response_id", None)
+        if response_id not in self._user_text_requests:
+            return False
+        if event.type == "response.output_text.done":
+            await self._take_user_text(self._user_text_requests[response_id], event.text)
+        return True
+
+    async def _take_user_text(self, item_id: str, text: str) -> None:
+        """Show, save and react to the user's words as the realtime model wrote them down."""
+        text = text.strip()
+        started_at = self._user_item_started_at.pop(item_id, None)
+        if not text:
+            return
+        self._mark_activity("user_transcription_completed")
+        await self.output_queue.put(AdditionalOutputs({"role": "user", "content": text}))
+        self._emit_transcript("user", text, True)
+        await self._save_turn("user", text, started_at)
+        self._turn_had_reaction = False
+        self._play_gesture(text, "react")
 
     async def _save_turn(self, role: TurnRole, text: str, started_at: int | None) -> None:
         """Save one finished utterance to the conversation of the personality this session belongs to."""
@@ -1077,10 +1194,14 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         max_attempts = 3
         attempt = 1
         while True:
+            session_started_at = time.monotonic()
+            self._session_ended_by_server = False
             try:
                 await self._run_realtime_session()
             except ConnectionClosedError as e:
-                if not self._session_restart_requested:
+                if time.monotonic() - session_started_at >= SESSION_HEALTHY_S:
+                    attempt = 1  # drops hours apart on the robot's WiFi must not add up to giving up
+                if not self._session_restart_requested and not self._stopping:
                     logger.warning(
                         "Realtime websocket closed unexpectedly (attempt %d/%d): %s", attempt, max_attempts, e
                     )
@@ -1100,6 +1221,19 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                     self._connected_event.clear()
                 except Exception:
                     pass
+            if self._session_ended_by_server and not self._session_restart_requested and not self._stopping:
+                # Without a new session the robot would stop listening until the app restarts.
+                if time.monotonic() - session_started_at >= SESSION_HEALTHY_S:
+                    attempt = 1
+                elif attempt >= max_attempts:
+                    raise RuntimeError("The realtime server keeps closing new sessions right away")
+                else:
+                    delay = 2 ** (attempt - 1) + random.uniform(0, 0.5)
+                    attempt += 1
+                    await asyncio.sleep(delay)
+                logger.info("The realtime server ended the session; opening a new one")
+                self.client = await self._build_realtime_client()
+                continue
             if not self._session_restart_requested:
                 return
             self._session_restart_requested = False
@@ -1498,6 +1632,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             self._user_item_started_at.clear()
             self._response_started_at.clear()
             self._unsaved_response_ids.clear()
+            self._user_text_requests.clear()
             # Before the microphone reaches the session: no speech is interleaved with the replayed turns.
             await self._replay_conversation(conn)
             self._start_conversation_fold(delay=FOLD_OPEN_DELAY_S)
@@ -1506,6 +1641,8 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             self.connection = conn
             self._active_response_id = None
             self._audio_response_id = None
+            self._reply_audio_item = None
+            self._reply_audio_item_ms = 0.0
             self._discarded_response_ids.clear()
             self._playback_interrupted = False
             try:
@@ -1524,6 +1661,10 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
                 async for event in self.connection:
                     logger.debug("Realtime event: %s", event.type)
+                    if self._realtime_model is not None and await self._handle_user_text_event(event):
+                        continue
+                    if event.type == "input_audio_buffer.committed" and self._realtime_model is not None:
+                        await self._request_user_text(event.item_id)
                     if event.type == "input_audio_buffer.speech_started":
                         self._mark_activity("user_speech_started")
                         item_id = getattr(event, "item_id", None)
@@ -1699,6 +1840,11 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                                 self._reply_resampler = resampler
                                 self._reply_resampler_response_id = event.response_id
                             decoded_pcm = resampler.resample_chunk(decoded_pcm)
+                            item = (event.item_id, event.content_index)
+                            if item != self._reply_audio_item:
+                                self._reply_audio_item = item
+                                self._reply_audio_item_ms = 0.0
+                            self._reply_audio_item_ms += decoded_pcm.size * 1000 / self.SAMPLE_RATE
                         await self._queue_reply_audio(decoded_pcm.reshape(1, -1))
                     # ---- tool-calling plumbing ----
                     if event.type == "response.function_call_arguments.done":
@@ -1781,6 +1927,8 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                             await self.output_queue.put(
                                 AdditionalOutputs({"role": "assistant", "content": f"[error] {msg}"})
                             )
+                # The event stream ended cleanly: either this app closed it or the server did.
+                self._session_ended_by_server = not (self._stopping or self._session_restart_requested)
             finally:
                 self.connection = None
                 self._reset_listening()
@@ -1879,6 +2027,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
     async def shutdown(self) -> None:
         """Shutdown the handler."""
+        self._stopping = True
         self._session_restart_requested = False
         self._reset_listening()
         self._local_vad = None
