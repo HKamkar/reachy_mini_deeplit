@@ -1079,7 +1079,11 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             logger.info("Replayed %d earlier turns of %s", len(turns), scope)
 
     def _start_conversation_fold(self, delay: float = 0.0) -> None:
-        """Fold this session's older turns into its summary in the background, if enough are waiting."""
+        """Fold this session's older turns into its summary in the background, if enough are waiting.
+
+        Azure only: the summary is written on a side connection to the realtime model. On the Hugging Face servers
+        the last turns are still replayed; older ones wait to be folded the next time Azure is used.
+        """
         scope, model = self._session_scope, self._realtime_model
         if scope is None or model is None or not config.MEMORY_ENABLED:
             return
@@ -1539,10 +1543,8 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             )
             self._startup_greeting_sent = True
             self._mark_activity("startup_greeting_prompt")
-            if self._realtime_model is not None:
-                await self._safe_response_create(response={"metadata": GREETING_METADATA})
-            else:
-                await self._safe_response_create()
+            # Tagged so the greeting is not saved: both backends echo the tag in response.created.
+            await self._safe_response_create(response={"metadata": GREETING_METADATA})
             logger.info("Queued startup greeting prompt")
         except Exception as e:
             logger.warning("Failed to queue startup greeting prompt: %s", e)
@@ -1824,8 +1826,8 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         self._session_waits_for_name = self._realtime_model is not None and self._recognition is not None
         async with self.client.realtime.connect(**connect_kwargs) as conn:
             try:
-                # Saved and replayed on Azure only: the Hugging Face servers were never checked to accept replays.
-                self._session_scope = active_memory_scope() if self._realtime_model is not None else None
+                # Saved and replayed on both backends: Pollen's server took replayed turns and used them (2026-12-06).
+                self._session_scope = active_memory_scope()
                 session_config = self._get_session_config(tool_specs)
                 await conn.session.update(session=session_config)
                 logger.info(

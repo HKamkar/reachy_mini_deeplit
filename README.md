@@ -199,9 +199,10 @@ The `azure` mode replaces the Hugging Face backend with a speech-to-speech model
 
 ### Telling voices apart
 
-Works with both backends. Memory works with both too, with one difference: the facts the robot remembers go into
-the prompt on Azure and on the Hugging Face servers, but saved conversations (the last turns and their summary) are
-kept and replayed on Azure only.
+Works with both backends. So does memory: the facts the robot remembers, and each personality's saved conversation,
+replayed into every new session (checked live on Pollen's Hugging Face server: a new session knew the cat's name from
+the replayed turns alone). One difference: the summary of older turns is written by Azure's realtime model, so on the
+Hugging Face servers the last turns are replayed and older ones wait to be summarised the next time Azure is used.
 
 With 2 or 3 people in the room, the robot can tell their voices apart ("Speaker 1", "Speaker 2"), so it knows who
 said what. It does not know who anyone is: there are no names and no enrolment.

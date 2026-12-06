@@ -2234,12 +2234,16 @@ async def test_hugging_face_session_sends_no_user_words_request(monkeypatch: Any
 
 
 @pytest.mark.asyncio
-async def test_hugging_face_session_saves_no_conversation(monkeypatch: Any) -> None:
-    """The Hugging Face servers were never checked to accept replayed turns, so nothing is kept for them."""
+async def test_hugging_face_session_saves_its_conversation_but_not_the_greeting(monkeypatch: Any) -> None:
+    """Pollen's server took replayed turns and used them, so its conversations are kept too (not its greetings)."""
     monkeypatch.setattr(config, "MEMORY_ENABLED", True)
+    greeting = SimpleNamespace(id="greeting-1", metadata=dict(hf_mod.GREETING_METADATA))
     handler = _session_handler(
         monkeypatch,
         (
+            _FakeEvent("response.created", response=greeting),
+            _FakeEvent("response.output_audio_transcript.done", response_id="greeting-1", transcript="Hi there!"),
+            _FakeEvent("response.done", response=greeting),
             _FakeEvent("response.created"),
             _FakeEvent("response.output_audio_transcript.done", transcript="Hello, human."),
         ),
@@ -2247,7 +2251,22 @@ async def test_hugging_face_session_saves_no_conversation(monkeypatch: Any) -> N
 
     await handler._run_realtime_session()
 
-    assert saved_turns(None, "default") == []
+    assert [turn.text for turn in saved_turns(None, "default")] == ["Hello, human."]
+
+
+@pytest.mark.asyncio
+async def test_the_greeting_is_tagged_on_both_backends(monkeypatch: Any) -> None:
+    """Both backends echo the tag in response.created, which is how the greeting is left out of the saved turns."""
+    handler = _plain_handler()
+    handler.connection = MagicMock()
+    handler.connection.conversation.item.create = AsyncMock()
+    monkeypatch.setattr(hf_mod, "get_session_greeting_prompt", lambda: "Say hello.")
+    queued = AsyncMock()
+    monkeypatch.setattr(handler, "_safe_response_create", queued)
+
+    await handler._send_startup_greeting_prompt()
+
+    queued.assert_awaited_once_with(response={"metadata": hf_mod.GREETING_METADATA})
 
 
 @pytest.mark.asyncio
