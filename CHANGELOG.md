@@ -7,6 +7,14 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.0.1 (2026-12-06)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- Transcription model setting in Settings → Connection: pick gpt-realtime-whisper, which hears Farsi better than whisper-1 (retiring 2027-02-26).
+- Fixed two save messages that still said Reachy Mini Conversation.
+
+
 ## 1.0.0 (2026-12-06)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
