@@ -1,11 +1,11 @@
 ---
-title: Reachy Mini Conversation App
+title: Reachy Mini Conversation App (Azure)
 emoji: 🎤
 colorFrom: red
 colorTo: blue
 sdk: static
 pinned: false
-short_description: Talk with Reachy Mini!
+short_description: Talk with Reachy Mini through Azure OpenAI realtime
 suggested_storage: large
 tags:
  - reachy_mini
