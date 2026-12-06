@@ -7,6 +7,15 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.0.2 (2026-12-06)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- Azure: what you said is written by the realtime model itself (a side request over your audio), no longer by a transcription model; the transcription-model setting from 1.0.1 is removed
+- Azure: talking over the robot cuts the model's copy of its reply down to what was played, so it knows where you stopped it
+- The robot keeps listening when Azure ends a session after 60 minutes: a new session opens by itself; WiFi drops spread over a day no longer make the app give up
+
+
 ## 1.0.1 (2026-12-06)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
