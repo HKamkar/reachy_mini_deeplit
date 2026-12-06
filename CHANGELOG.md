@@ -7,6 +7,13 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.0.3 (2026-12-06)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- Azure: personalities sound like they do on Pollen's servers again: replies about one sentence instead of 2-4 times longer, and a character's habits (the butler's apology, Queen Antennette's "Your Majesty") now and then instead of in every reply. The Hugging Face mode is unchanged.
+
+
 ## 1.0.2 (2026-12-06)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
