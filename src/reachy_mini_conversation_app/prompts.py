@@ -3,7 +3,7 @@
 import logging
 from pathlib import Path
 
-from reachy_mini_conversation_app.config import HF_SPEECH_LANGUAGES, config, get_default_voice
+from reachy_mini_conversation_app.config import config, get_default_voice, get_speech_languages
 from reachy_mini_conversation_app.memory import format_memory_for_prompt
 from reachy_mini_conversation_app.profile_store import (
     DEFAULT_PROFILE_NAME,
@@ -58,7 +58,7 @@ def get_session_instructions(instance_path: str | Path | None = None) -> str:
     language = get_session_language()
     if language != "auto":
         language_name = next(
-            (choice.name for choice in HF_SPEECH_LANGUAGES if choice.code == language),
+            (choice.name for choice in get_speech_languages() if choice.code == language),
             f"the language with ISO 639-1 code {language!r}",
         )
         instructions = (

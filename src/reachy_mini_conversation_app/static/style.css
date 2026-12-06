@@ -384,6 +384,11 @@ button {
   line-height: 1;
 }
 
+/* Azure OpenAI's languages carry no flag. */
+.language-picker__flag:empty {
+  display: none;
+}
+
 .language-picker__chevron {
   display: inline-flex;
   color: var(--text-muted);
@@ -473,6 +478,9 @@ button {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
+  /* Azure OpenAI offers 30 languages: scroll inside the menu instead of running off a phone screen. */
+  max-height: min(50vh, 360px);
+  overflow-y: auto;
 }
 
 .language-picker__option {

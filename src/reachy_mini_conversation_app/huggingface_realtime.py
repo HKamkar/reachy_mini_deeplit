@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Final, Tuple, Optional
 from collections import deque
 from collections.abc import Callable
 
+import soxr
 import httpx
 import numpy as np
 from openai import AsyncOpenAI
@@ -27,6 +28,7 @@ from openai.types.realtime import (
     RealtimeSessionCreateRequestParam,
 )
 from websockets.exceptions import ConnectionClosed, ConnectionClosedError
+from openai.types.realtime.realtime_audio_formats_param import AudioPCM
 from openai.types.realtime.realtime_audio_input_turn_detection_param import ServerVad
 
 from reachy_mini_conversation_app.tools import core_tools
@@ -35,10 +37,12 @@ from reachy_mini_conversation_app.config import (
     config,
     get_default_voice,
     set_custom_profile,
+    is_azure_connection,
     get_available_voices,
     get_hf_direct_ws_url,
     parse_hf_realtime_url,
     get_hf_connection_selection,
+    parse_azure_openai_endpoint,
 )
 from reachy_mini_conversation_app.prompts import (
     get_session_voice,
@@ -77,6 +81,8 @@ _RESPONSE_DONE_TIMEOUT: Final[float] = 30.0
 _RESPONSE_REJECTION_RETRY_DELAY: Final[float] = 0.5
 # A microphone frame that cannot be sent for this long means a dead link.
 AUDIO_SEND_TIMEOUT_S: Final[float] = 5.0
+# Azure OpenAI realtime only takes and sends 24 kHz PCM; the robot records and plays 16 kHz.
+AZURE_SAMPLE_RATE: Final = 24000
 # The gesture model loads this long after the first reply has finished playing, checked at this interval.
 _GESTURE_LOAD_MARGIN_S: Final[float] = 0.5
 _GESTURE_LOAD_POLL_S: Final[float] = 0.25
@@ -194,6 +200,12 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         self.instance_path = instance_path
         self._voice_override: str | None = None
         self._realtime_connect_query: dict[str, str] = {}
+        # Set for Azure OpenAI: the deployment to connect to, and the converters between
+        # the robot's 16 kHz and the 24 kHz on the wire (one per reply, so a cut reply leaves nothing behind).
+        self._realtime_model: str | None = None
+        self._mic_resampler: soxr.ResampleStream | None = None
+        self._reply_resampler: soxr.ResampleStream | None = None
+        self._reply_resampler_response_id: str | None = None
 
         # Debouncing for partial transcripts
         self.partial_transcript_task: asyncio.Task[None] | None = None
@@ -512,23 +524,31 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         return fallback
 
     def _get_session_config(self, tool_specs: list[ToolSpec]) -> RealtimeSessionCreateRequestParam:
-        """Return the Hugging Face OpenAI-compatible session config."""
+        """Return the session config for the Hugging Face or Azure OpenAI realtime backend."""
+        language = get_session_language()
+        audio_format: AudioPCM | HFNativeRateAudioPCM
+        if self._realtime_model is None:
+            # The OpenAI SDK type only includes 24 kHz PCM, but the HF
+            # compatible server uses rate=None for native 16 kHz mode.
+            audio_format = _native_rate_audio_pcm()
+            transcription = AudioTranscriptionParam(model="gpt-4o-transcribe", language=language)
+        else:
+            audio_format = AudioPCM(type="audio/pcm", rate=AZURE_SAMPLE_RATE)
+            # OpenAI transcription takes an ISO-639-1 code or no language at all, never "auto".
+            transcription = AudioTranscriptionParam(model=config.AZURE_OPENAI_TRANSCRIPTION_MODEL)
+            if language != "auto":
+                transcription["language"] = language
         return RealtimeSessionCreateRequestParam(
             type="realtime",
             instructions=get_session_instructions(self.instance_path),
             audio=RealtimeAudioConfigParam(
                 input=RealtimeAudioConfigInputParam(
-                    # The OpenAI SDK type only includes 24 kHz PCM, but the HF
-                    # compatible server uses rate=None for native 16 kHz mode.
-                    format=_native_rate_audio_pcm(),  # type: ignore[typeddict-item]
-                    transcription=AudioTranscriptionParam(
-                        model="gpt-4o-transcribe",
-                        language=get_session_language(),
-                    ),
+                    format=audio_format,  # type: ignore[typeddict-item]
+                    transcription=transcription,
                     turn_detection=ServerVad(type="server_vad", interrupt_response=True),
                 ),
                 output=RealtimeAudioConfigOutputParam(
-                    format=_native_rate_audio_pcm(),  # type: ignore[typeddict-item]
+                    format=audio_format,  # type: ignore[typeddict-item]
                     voice=self.get_current_voice(),
                 ),
             ),
@@ -1226,6 +1246,30 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             self.connection = None
             self._response_done_event.set()
 
+    async def _queue_reply_audio(self, decoded_pcm: NDArray[np.int16]) -> None:
+        """Queue one frame of the robot's reply for playback and keep the speech timing in step."""
+        if decoded_pcm.size == 0:
+            return
+        now = asyncio.get_running_loop().time()
+        if self._nfc_transition:
+            if self._nfc_speech_start_time is None:
+                self._nfc_speech_start_time = now
+            self._nfc_speech_samples += decoded_pcm.shape[1]
+        if self._last_speech_start_time is None:
+            self._last_speech_start_time = now
+            self._last_speech_samples = 0
+        self._last_speech_samples += decoded_pcm.shape[1]
+        if self._turn_user_done_at is not None and self._turn_first_audio_at is None:
+            self._turn_first_audio_at = time.perf_counter()
+            delta_ms = (self._turn_first_audio_at - self._turn_user_done_at) * 1000
+            logger.info("Turn latency: first audio delta %.0f ms after user transcript", delta_ms)
+        self._reply_audio_ends_at = (
+            max(time.monotonic(), self._reply_audio_ends_at) + decoded_pcm.size / self.SAMPLE_RATE
+        )
+        self.playback_frame_epochs[id(decoded_pcm)] = self.playback_epoch
+        self.playback_pending_frames += 1
+        await self.output_queue.put((self.SAMPLE_RATE, decoded_pcm))
+
     async def _run_realtime_session(self) -> None:
         """Establish and manage a single realtime session."""
         tool_specs = get_tool_specs()
@@ -1236,6 +1280,9 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         connect_kwargs: dict[str, Any] = {}
         if self._realtime_connect_query:
             connect_kwargs["extra_query"] = self._realtime_connect_query
+        if self._realtime_model is not None:
+            connect_kwargs["model"] = self._realtime_model
+            self._mic_resampler = soxr.ResampleStream(self.SAMPLE_RATE, AZURE_SAMPLE_RATE, 1, dtype="int16")
         async with self.client.realtime.connect(**connect_kwargs) as conn:
             try:
                 session_config = self._get_session_config(tool_specs)
@@ -1298,6 +1345,14 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                     if event.type == "response.output_audio.done":
                         if event.response_id in self._discarded_response_ids:
                             continue
+                        if (
+                            self._reply_resampler is not None
+                            and self._reply_resampler_response_id == event.response_id
+                        ):
+                            # The converter holds back ~16 ms; without this the reply's last syllable is clipped.
+                            tail = self._reply_resampler.resample_chunk(np.zeros(0, dtype=np.int16), last=True)
+                            self._reply_resampler = None
+                            await self._queue_reply_audio(tail.reshape(1, -1))
                         self.deps.movement_manager.set_speaking(False)
                         logger.debug("response completed")
 
@@ -1419,32 +1474,16 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                             continue
                         self._audio_response_id = event.response_id
                         decoded_pcm_bytes = base64.b64decode(event.delta)
-                        decoded_pcm = np.frombuffer(decoded_pcm_bytes, dtype=np.int16).reshape(1, -1)
+                        decoded_pcm = np.frombuffer(decoded_pcm_bytes, dtype=np.int16)
                         self._mark_activity("assistant_audio_delta")
-                        now = asyncio.get_running_loop().time()
-                        if self._nfc_transition:
-                            if self._nfc_speech_start_time is None:
-                                self._nfc_speech_start_time = now
-                            self._nfc_speech_samples += decoded_pcm.shape[1]
-                        if self._last_speech_start_time is None:
-                            self._last_speech_start_time = now
-                            self._last_speech_samples = 0
-                        self._last_speech_samples += decoded_pcm.shape[1]
-                        if self._turn_user_done_at is not None and self._turn_first_audio_at is None:
-                            self._turn_first_audio_at = time.perf_counter()
-                            delta_ms = (self._turn_first_audio_at - self._turn_user_done_at) * 1000
-                            logger.info("Turn latency: first audio delta %.0f ms after user transcript", delta_ms)
-                        self._reply_audio_ends_at = (
-                            max(time.monotonic(), self._reply_audio_ends_at) + decoded_pcm.size / self.SAMPLE_RATE
-                        )
-                        self.playback_frame_epochs[id(decoded_pcm)] = self.playback_epoch
-                        self.playback_pending_frames += 1
-                        await self.output_queue.put(
-                            (
-                                self.SAMPLE_RATE,
-                                decoded_pcm,
-                            ),
-                        )
+                        if self._realtime_model is not None:
+                            resampler = self._reply_resampler
+                            if resampler is None or self._reply_resampler_response_id != event.response_id:
+                                resampler = soxr.ResampleStream(AZURE_SAMPLE_RATE, self.SAMPLE_RATE, 1, dtype="int16")
+                                self._reply_resampler = resampler
+                                self._reply_resampler_response_id = event.response_id
+                            decoded_pcm = resampler.resample_chunk(decoded_pcm)
+                        await self._queue_reply_audio(decoded_pcm.reshape(1, -1))
                     # ---- tool-calling plumbing ----
                     if event.type == "response.function_call_arguments.done":
                         self._mark_activity("tool_call_received")
@@ -1571,12 +1610,14 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
         # Cast if needed
         audio_frame = audio_to_int16(audio_frame)
+        # Azure OpenAI takes 24 kHz; the local VAD below keeps the robot's 16 kHz frame.
+        wire_frame = audio_frame if self._mic_resampler is None else self._mic_resampler.resample_chunk(audio_frame)
 
         connection = self.connection
-        if connection:
+        if connection and wire_frame.size:
             # Send to the realtime input buffer (guard against races during reconnect).
             try:
-                audio_message = base64.b64encode(audio_frame.tobytes()).decode("utf-8")
+                audio_message = base64.b64encode(wire_frame.tobytes()).decode("utf-8")
                 await asyncio.wait_for(connection.input_audio_buffer.append(audio=audio_message), AUDIO_SEND_TIMEOUT_S)
             except TimeoutError:
                 # On a dead link the socket buffer fills, and every send, the websocket
@@ -1655,7 +1696,23 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         return get_available_voices()
 
     async def _build_realtime_client(self) -> AsyncOpenAI:
-        """Build the Hugging Face OpenAI-compatible realtime client."""
+        """Build the realtime client for the Hugging Face or Azure OpenAI backend."""
+        if is_azure_connection():
+            endpoint = (config.AZURE_OPENAI_ENDPOINT or "").strip()
+            api_key = (config.AZURE_OPENAI_API_KEY or "").strip()
+            deployment = (config.AZURE_OPENAI_REALTIME_DEPLOYMENT or "").strip()
+            if not (endpoint and api_key and deployment):
+                raise RuntimeError(
+                    "AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY and AZURE_OPENAI_REALTIME_DEPLOYMENT "
+                    "must be set when HF_REALTIME_CONNECTION_MODE=azure"
+                )
+            base_url, websocket_base_url = parse_azure_openai_endpoint(endpoint)
+            self._realtime_connect_query = {}
+            self._realtime_model = deployment
+            logger.info("Using Azure OpenAI realtime deployment %s at %s", deployment, base_url)
+            return AsyncOpenAI(api_key=api_key, base_url=base_url, websocket_base_url=websocket_base_url)
+
+        self._realtime_model = None
         configured_bearer_token = (config.HF_TOKEN or "").strip()
         connection_selection = get_hf_connection_selection()
         direct_realtime_url = get_hf_direct_ws_url()

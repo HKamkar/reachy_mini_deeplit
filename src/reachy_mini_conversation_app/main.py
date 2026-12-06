@@ -122,6 +122,7 @@ def run(
     # Putting these dependencies here makes the dashboard faster to load when the conversation app is installed
     from reachy_mini_conversation_app.moves import MovementManager
     from reachy_mini_conversation_app.config import (
+        AZURE_CONNECTION_MODE,
         HF_LOCAL_CONNECTION_MODE,
         config,
         set_instance_path,
@@ -208,11 +209,12 @@ def run(
         from reachy_mini_conversation_app.huggingface_realtime import HuggingFaceRealtimeHandler
 
         hf_connection_selection = get_hf_connection_selection()
-        transport_label = (
-            "Hugging Face direct websocket"
-            if hf_connection_selection.mode == HF_LOCAL_CONNECTION_MODE and hf_connection_selection.has_target
-            else "Hugging Face session proxy"
-        )
+        if hf_connection_selection.mode == AZURE_CONNECTION_MODE:
+            transport_label = "Azure OpenAI realtime"
+        elif hf_connection_selection.mode == HF_LOCAL_CONNECTION_MODE and hf_connection_selection.has_target:
+            transport_label = "Hugging Face direct websocket"
+        else:
+            transport_label = "Hugging Face session proxy"
         logger.info("Using Hugging Face realtime handler (%s)", transport_label)
         return HuggingFaceRealtimeHandler(deps, instance_path=instance_path)
 

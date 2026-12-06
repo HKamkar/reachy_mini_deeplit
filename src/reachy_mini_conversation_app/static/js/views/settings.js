@@ -1,4 +1,4 @@
-/** Settings view: Hugging Face connection, voice, and runtime status. */
+/** Settings view: backend connection, voice, and runtime status. */
 
 import {
   applyVoice,
@@ -20,6 +20,12 @@ import { ROUTES } from "../constants.js";
 const HF_CONNECTION_MODES = Object.freeze({
   DEPLOYED: "deployed",
   LOCAL: "local",
+  AZURE: "azure",
+});
+
+const AZURE_KEY_PLACEHOLDER = Object.freeze({
+  MISSING: "Key 1 or Key 2 from the Azure portal",
+  SAVED: "Saved. Leave empty to keep it",
 });
 
 const DEFAULT_HF_HOST = "localhost";
@@ -28,6 +34,8 @@ const DEFAULT_HF_PORT = 8765;
 const HF_MODE_HINTS = Object.freeze({
   [HF_CONNECTION_MODES.DEPLOYED]: "Uses the hosted Hugging Face backend. No API key required.",
   [HF_CONNECTION_MODES.LOCAL]: "Connects directly to the host and port below.",
+  [HF_CONNECTION_MODES.AZURE]:
+    "Uses your own Azure OpenAI realtime deployment. The key stays on the robot and is never shown again.",
 });
 
 export async function mountSettingsView({ outlet, signal, navigate }) {
@@ -73,7 +81,8 @@ function buildConnectionSection({ onSaved } = {}) {
     "select",
     { class: "settings-select", name: "hf_mode" },
     h("option", { value: HF_CONNECTION_MODES.DEPLOYED }, "Hosted"),
-    h("option", { value: HF_CONNECTION_MODES.LOCAL }, "Local")
+    h("option", { value: HF_CONNECTION_MODES.LOCAL }, "Local"),
+    h("option", { value: HF_CONNECTION_MODES.AZURE }, "Azure OpenAI")
   );
   const hfHostInput = h("input", {
     type: "text",
@@ -109,6 +118,36 @@ function buildConnectionSection({ onSaved } = {}) {
       hfPortInput
     )
   );
+  const azureEndpointInput = h("input", {
+    type: "url",
+    name: "azure_endpoint",
+    autocomplete: "off",
+    spellcheck: "false",
+    placeholder: "https://your-resource.openai.azure.com",
+    class: "settings-input",
+  });
+  const azureDeploymentInput = h("input", {
+    type: "text",
+    name: "azure_deployment",
+    autocomplete: "off",
+    spellcheck: "false",
+    placeholder: "gpt-realtime-2.1-mini",
+    class: "settings-input",
+  });
+  const azureKeyInput = h("input", {
+    type: "password",
+    name: "azure_api_key",
+    autocomplete: "new-password",
+    placeholder: AZURE_KEY_PLACEHOLDER.MISSING,
+    class: "settings-input",
+  });
+  const azureFields = h(
+    "div",
+    { class: "settings-form", "data-role": "azure-fields" },
+    h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "Endpoint"), azureEndpointInput),
+    h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "Deployment"), azureDeploymentInput),
+    h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "API key"), azureKeyInput)
+  );
   const hint = h("p", { class: "settings-hint" }, "");
   const status = h("p", { class: "settings-status", role: "status", "aria-live": "polite" });
   const submitButton = h("button", { type: "submit", class: "btn btn--primary" }, "Save connection");
@@ -119,10 +158,11 @@ function buildConnectionSection({ onSaved } = {}) {
     h(
       "label",
       { class: "settings-field" },
-      h("span", { class: "settings-label" }, "Hugging Face connection"),
+      h("span", { class: "settings-label" }, "Backend"),
       hfModeSelect
     ),
     hfLocalFields,
+    azureFields,
     hint,
     h("div", { class: "settings-actions" }, submitButton),
     status
@@ -135,6 +175,8 @@ function buildConnectionSection({ onSaved } = {}) {
     form
   );
 
+  let hasSavedAzureKey = false;
+
   function syncLocalFields() {
     const isLocal = hfModeSelect.value === HF_CONNECTION_MODES.LOCAL;
     hfLocalFields.style.display = isLocal ? "" : "none";
@@ -142,6 +184,16 @@ function buildConnectionSection({ onSaved } = {}) {
     hfPortInput.disabled = !isLocal;
     hfHostInput.required = isLocal;
     hfPortInput.required = isLocal;
+    const isAzure = hfModeSelect.value === HF_CONNECTION_MODES.AZURE;
+    azureFields.style.display = isAzure ? "" : "none";
+    for (const input of [azureEndpointInput, azureDeploymentInput, azureKeyInput]) {
+      input.disabled = !isAzure;
+    }
+    azureEndpointInput.required = isAzure;
+    azureDeploymentInput.required = isAzure;
+    // A saved key is kept when the field stays empty, so it is only required the first time.
+    azureKeyInput.required = isAzure && !hasSavedAzureKey;
+    azureKeyInput.placeholder = hasSavedAzureKey ? AZURE_KEY_PLACEHOLDER.SAVED : AZURE_KEY_PLACEHOLDER.MISSING;
     hint.textContent = HF_MODE_HINTS[hfModeSelect.value] || "";
   }
 
@@ -154,6 +206,9 @@ function buildConnectionSection({ onSaved } = {}) {
     hfModeSelect.disabled = true;
     hfHostInput.disabled = true;
     hfPortInput.disabled = true;
+    for (const input of [azureEndpointInput, azureDeploymentInput, azureKeyInput]) {
+      input.disabled = true;
+    }
     form.setAttribute("aria-busy", "true");
     status.classList.remove("is-error");
     status.textContent = "Saving…";
@@ -165,7 +220,16 @@ function buildConnectionSection({ onSaved } = {}) {
           payload.hf_port = Number.parseInt(hfPortInput.value, 10);
         }
       }
+      if (hfModeSelect.value === HF_CONNECTION_MODES.AZURE) {
+        payload.azure_endpoint = azureEndpointInput.value.trim();
+        payload.azure_deployment = azureDeploymentInput.value.trim();
+        if (azureKeyInput.value.trim()) {
+          payload.azure_api_key = azureKeyInput.value.trim();
+        }
+      }
       const result = await saveBackendConfig(payload);
+      azureKeyInput.value = "";
+      hasSavedAzureKey = Boolean(result?.has_azure_api_key);
       status.textContent =
         result?.message || (result?.requires_restart ? "Saved. Restart the app to apply." : "Saved.");
       await onSaved?.();
@@ -194,6 +258,13 @@ function buildConnectionSection({ onSaved } = {}) {
       if (payload?.hf_direct_port != null) {
         hfPortInput.value = String(payload.hf_direct_port);
       }
+      if (payload?.azure_endpoint) {
+        azureEndpointInput.value = payload.azure_endpoint;
+      }
+      if (payload?.azure_deployment) {
+        azureDeploymentInput.value = payload.azure_deployment;
+      }
+      hasSavedAzureKey = Boolean(payload?.has_azure_api_key);
       syncLocalFields();
     },
   };
@@ -514,7 +585,7 @@ function buildStatusSection({ navigate } = {}) {
     element,
     render(payload) {
       list.replaceChildren();
-      list.appendChild(statusRow("HF connection", formatHfMode(payload.hf_connection_mode)));
+      list.appendChild(statusRow("Backend", formatHfMode(payload.hf_connection_mode)));
       if (payload.hf_connection_mode === HF_CONNECTION_MODES.LOCAL) {
         list.appendChild(statusRow("HF target", formatHfTarget(payload)));
       }
@@ -609,6 +680,7 @@ function statusRow(label, value, tone) {
 function formatHfMode(mode) {
   if (mode === HF_CONNECTION_MODES.LOCAL) return "Local";
   if (mode === HF_CONNECTION_MODES.DEPLOYED) return "Hosted";
+  if (mode === HF_CONNECTION_MODES.AZURE) return "Azure OpenAI";
   return "-";
 }
 

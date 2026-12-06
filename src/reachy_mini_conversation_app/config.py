@@ -87,6 +87,42 @@ HF_SPEECH_LANGUAGES: tuple[SpeechLanguage, ...] = (
     SpeechLanguage("ko", "Korean", "한국어", "🇰🇷"),
 )
 
+# Languages offered with Azure OpenAI realtime. OpenAI publishes no fixed list (its transcription
+# rejects codes it cannot handle), so these are widely spoken ones its models hear and speak well,
+# without flags: a flag names a country, not a language. Any other ISO 639-1 code works from the .env.
+AZURE_SPEECH_LANGUAGES: tuple[SpeechLanguage, ...] = (
+    SpeechLanguage("ar", "Arabic", "العربية", ""),
+    SpeechLanguage("zh", "Chinese", "中文", ""),
+    SpeechLanguage("cs", "Czech", "Čeština", ""),
+    SpeechLanguage("da", "Danish", "Dansk", ""),
+    SpeechLanguage("nl", "Dutch", "Nederlands", ""),
+    SpeechLanguage("en", "English", "English", ""),
+    SpeechLanguage("fi", "Finnish", "Suomi", ""),
+    SpeechLanguage("fr", "French", "Français", ""),
+    SpeechLanguage("de", "German", "Deutsch", ""),
+    SpeechLanguage("el", "Greek", "Ελληνικά", ""),
+    SpeechLanguage("he", "Hebrew", "עברית", ""),
+    SpeechLanguage("hi", "Hindi", "हिन्दी", ""),
+    SpeechLanguage("hu", "Hungarian", "Magyar", ""),
+    SpeechLanguage("id", "Indonesian", "Bahasa Indonesia", ""),
+    SpeechLanguage("it", "Italian", "Italiano", ""),
+    SpeechLanguage("ja", "Japanese", "日本語", ""),
+    SpeechLanguage("ko", "Korean", "한국어", ""),
+    SpeechLanguage("no", "Norwegian", "Norsk", ""),
+    SpeechLanguage("fa", "Persian", "فارسی", ""),
+    SpeechLanguage("pl", "Polish", "Polski", ""),
+    SpeechLanguage("pt", "Portuguese", "Português", ""),
+    SpeechLanguage("ro", "Romanian", "Română", ""),
+    SpeechLanguage("ru", "Russian", "Русский", ""),
+    SpeechLanguage("es", "Spanish", "Español", ""),
+    SpeechLanguage("sv", "Swedish", "Svenska", ""),
+    SpeechLanguage("th", "Thai", "ไทย", ""),
+    SpeechLanguage("tr", "Turkish", "Türkçe", ""),
+    SpeechLanguage("uk", "Ukrainian", "Українська", ""),
+    SpeechLanguage("ur", "Urdu", "اردو", ""),
+    SpeechLanguage("vi", "Vietnamese", "Tiếng Việt", ""),
+)
+
 HF_BACKEND = "huggingface"
 HF_REALTIME_CONNECTION_MODE_ENV = "HF_REALTIME_CONNECTION_MODE"
 HF_REALTIME_WS_URL_ENV = "HF_REALTIME_WS_URL"
@@ -97,6 +133,29 @@ INSTANCE_PATH_ENV = "REACHY_MINI_INSTANCE_PATH"
 HF_LOCAL_CONNECTION_MODE = "local"
 HF_DEPLOYED_CONNECTION_MODE = "deployed"
 HF_REALTIME_SESSION_PROXY_URL = "https://pollen-robotics-reachy-mini-realtime-url.hf.space/session"
+
+# Azure OpenAI realtime: a speech-to-speech model on the user's own Azure deployment.
+AZURE_CONNECTION_MODE = "azure"
+AZURE_OPENAI_ENDPOINT_ENV = "AZURE_OPENAI_ENDPOINT"
+AZURE_OPENAI_API_KEY_ENV = "AZURE_OPENAI_API_KEY"
+AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV = "AZURE_OPENAI_REALTIME_DEPLOYMENT"
+AZURE_OPENAI_TRANSCRIPTION_MODEL_ENV = "AZURE_OPENAI_TRANSCRIPTION_MODEL"
+AZURE_DEFAULT_TRANSCRIPTION_MODEL = "whisper-1"
+# The OpenAI Realtime voices, the only ones Azure OpenAI realtime offers.
+AZURE_AVAILABLE_VOICES: list[str] = [
+    "alloy",
+    "ash",
+    "ballad",
+    "cedar",
+    "coral",
+    "echo",
+    "marin",
+    "sage",
+    "shimmer",
+    "verse",
+]
+AZURE_DEFAULT_VOICE = "cedar"
+CONNECTION_MODES = (HF_DEPLOYED_CONNECTION_MODE, HF_LOCAL_CONNECTION_MODE, AZURE_CONNECTION_MODE)
 
 
 @dataclass(frozen=True)
@@ -200,9 +259,9 @@ def normalize_hf_connection_mode(value: str | None) -> str | None:
     if not candidate:
         return None
 
-    if candidate not in {HF_LOCAL_CONNECTION_MODE, HF_DEPLOYED_CONNECTION_MODE}:
+    if candidate not in CONNECTION_MODES:
         logger.warning(
-            "Invalid %s=%r. Expected local or deployed.",
+            "Invalid %s=%r. Expected deployed, local or azure.",
             HF_REALTIME_CONNECTION_MODE_ENV,
             value,
         )
@@ -284,6 +343,16 @@ def parse_hf_direct_target(ws_url: str | None) -> tuple[str | None, int | None]:
 def build_hf_direct_ws_url(host: str, port: int) -> str:
     """Build the direct Hugging Face realtime websocket URL used by the app."""
     return f"ws://{host}:{port}/v1/realtime"
+
+
+def parse_azure_openai_endpoint(endpoint: str) -> tuple[str, str]:
+    """Return the HTTPS and WSS base URLs of an Azure OpenAI resource's v1 API."""
+    parsed = urlsplit(endpoint.strip())
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        raise ValueError(f"Expected {AZURE_OPENAI_ENDPOINT_ENV} to be an https:// URL, got: {endpoint}")
+    # Accept the resource endpoint as the portal shows it, with or without the /openai/v1 suffix.
+    path = parsed.path.rstrip("/").removesuffix("/openai/v1") + "/openai/v1"
+    return urlunsplit(("https", parsed.netloc, path, "", "")), urlunsplit(("wss", parsed.netloc, path, "", ""))
 
 
 def _collect_profile_names(profiles_root: Path) -> set[str]:
@@ -382,6 +451,12 @@ class Config:
     GESTURES_ENABLED = _env_flag("GESTURES_ENABLED", default=True)
     GESTURES_LEVEL = _env_gestures_level()
     HF_TOKEN = os.getenv("HF_TOKEN")  # Optional, falls back to hf auth login if not set
+    AZURE_OPENAI_ENDPOINT = os.getenv(AZURE_OPENAI_ENDPOINT_ENV)
+    AZURE_OPENAI_API_KEY = os.getenv(AZURE_OPENAI_API_KEY_ENV)
+    AZURE_OPENAI_REALTIME_DEPLOYMENT = os.getenv(AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV)
+    AZURE_OPENAI_TRANSCRIPTION_MODEL = (
+        os.getenv(AZURE_OPENAI_TRANSCRIPTION_MODEL_ENV) or AZURE_DEFAULT_TRANSCRIPTION_MODEL
+    )
 
     logger.debug(
         "HF mode: %s, HF session URL set: %s, HF direct URL set: %s",
@@ -494,6 +569,12 @@ def refresh_runtime_config_from_env() -> None:
         os.getenv(REALTIME_TRANSCRIPTION_LANGUAGE_ENV)
     )
     config.HF_TOKEN = os.getenv("HF_TOKEN")
+    config.AZURE_OPENAI_ENDPOINT = os.getenv(AZURE_OPENAI_ENDPOINT_ENV)
+    config.AZURE_OPENAI_API_KEY = os.getenv(AZURE_OPENAI_API_KEY_ENV)
+    config.AZURE_OPENAI_REALTIME_DEPLOYMENT = os.getenv(AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV)
+    config.AZURE_OPENAI_TRANSCRIPTION_MODEL = (
+        os.getenv(AZURE_OPENAI_TRANSCRIPTION_MODEL_ENV) or AZURE_DEFAULT_TRANSCRIPTION_MODEL
+    )
     config.REACHY_MINI_CUSTOM_PROFILE = LOCKED_PROFILE or os.getenv("REACHY_MINI_CUSTOM_PROFILE")
     config.MEMORY_ENABLED = _env_flag(MEMORY_ENABLED_ENV, default=True)
     config.CAMERA_ENABLED = _env_flag(CAMERA_ENABLED_ENV, default=True)
@@ -561,14 +642,24 @@ def resolve_instance_path(legacy: Path) -> Path:
     return target
 
 
+def is_azure_connection() -> bool:
+    """Return whether the Azure OpenAI realtime backend is selected."""
+    return getattr(config, "HF_REALTIME_CONNECTION_MODE", None) == AZURE_CONNECTION_MODE
+
+
 def get_available_voices() -> list[str]:
-    """Return the curated Hugging Face voice list."""
-    return list(HF_AVAILABLE_VOICES)
+    """Return the voices the selected backend offers."""
+    return list(AZURE_AVAILABLE_VOICES if is_azure_connection() else HF_AVAILABLE_VOICES)
 
 
 def get_default_voice() -> str:
-    """Return the default Hugging Face voice."""
-    return HF_DEFAULTS.voice
+    """Return the selected backend's default voice."""
+    return AZURE_DEFAULT_VOICE if is_azure_connection() else HF_DEFAULTS.voice
+
+
+def get_speech_languages() -> tuple[SpeechLanguage, ...]:
+    """Return the conversation languages the selected backend offers."""
+    return AZURE_SPEECH_LANGUAGES if is_azure_connection() else HF_SPEECH_LANGUAGES
 
 
 def get_hf_session_url() -> str | None:
@@ -583,19 +674,30 @@ def get_hf_direct_ws_url() -> str | None:
     return value or None
 
 
+def has_azure_openai_settings() -> bool:
+    """Return whether the Azure OpenAI endpoint, key and realtime deployment are all set."""
+    return all(
+        (getattr(config, name, None) or "").strip()
+        for name in ("AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_REALTIME_DEPLOYMENT")
+    )
+
+
 def get_hf_connection_selection() -> HFConnectionSelection:
     """Resolve the selected Hugging Face connection mode and whether it is usable."""
     session_url = get_hf_session_url()
     direct_ws_url = get_hf_direct_ws_url()
     mode = normalize_hf_connection_mode(getattr(config, "HF_REALTIME_CONNECTION_MODE", None))
     if mode is None:
-        raise RuntimeError(f"{HF_REALTIME_CONNECTION_MODE_ENV} must be set to local or deployed.")
+        raise RuntimeError(f"{HF_REALTIME_CONNECTION_MODE_ENV} must be set to deployed, local or azure.")
 
-    target = direct_ws_url if mode == HF_LOCAL_CONNECTION_MODE else session_url
+    if mode == AZURE_CONNECTION_MODE:
+        has_target = has_azure_openai_settings()
+    else:
+        has_target = bool(direct_ws_url if mode == HF_LOCAL_CONNECTION_MODE else session_url)
 
     return HFConnectionSelection(
         mode=mode,
-        has_target=bool(target),
+        has_target=has_target,
         session_url=session_url,
         direct_ws_url=direct_ws_url,
     )

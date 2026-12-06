@@ -107,7 +107,11 @@ export function createConversationPanel({ toggle, signal }) {
       }
       // A user partial still open when the robot answers never got a final transcript.
       if (role === "assistant") partialRow = null;
-      const row = h("li", { class: ["talk-log__row", `talk-log__row--${role}`, !final && "is-partial"] }, text);
+      const row = h(
+        "li",
+        { class: ["talk-log__row", `talk-log__row--${role}`, !final && "is-partial"], dir: "auto" },
+        text
+      );
       if (role === "user" && !final) partialRow = row;
       list.append(row);
     });

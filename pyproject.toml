@@ -28,6 +28,9 @@ dependencies = [
     #OpenAI (used by the Hugging Face backend)
     "openai==2.28.0",
 
+    #Streaming 16 kHz <-> 24 kHz audio conversion for Azure OpenAI realtime
+    "soxr>=1.2.0",
+
     #Reachy mini
     "reachy_mini_dances_library",
     "reachy-mini>=1.11.0",

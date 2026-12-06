@@ -107,9 +107,13 @@ Copy `.env.example` to `.env` when you want to point Hugging Face at your own lo
 | `GESTURES_ENABLED` | Speech-driven gestures. Defaults to `true`. The robot plays a matching recorded emotion as it starts an expressive sentence and reacts to what the user says, with no tool call; neutral sentences get none. A 118 MB multilingual gesture model (MiniLM fine-tuned to pick a move) is downloaded to the Hugging Face cache on first use and runs on CPU with ONNX Runtime; once loaded it uses about 200 MB of RAM. The **Movement** switch in the settings UI overrides it and applies without a restart. |
 | `GESTURES_LEVEL` | How readily the robot gestures: `when_necessary`, `when_sure` (default), `when_unsure` or `every_sentence`. Each level sets how sure the gesture model must be before a gesture plays. `every_sentence` also fills the robot's plain sentences with a calm nod or thinking look, unless it already reacted to what the user said, and lets a reaction and a confident reply gesture play one after the other. The **Expressiveness** control under **Movement** in the settings UI overrides it. |
 | `LOCAL_VAD_ENABLED` | Local Silero speech detection for faster physical listening reactions. Defaults to `true`; set to `false` to use server VAD alone for movement. |
-| `HF_REALTIME_CONNECTION_MODE` | Hugging Face connection selector: `deployed` uses the built-in Hugging Face server; `local` uses `HF_REALTIME_WS_URL`. Defaults to `deployed`. |
+| `HF_REALTIME_CONNECTION_MODE` | Backend selector: `deployed` uses the built-in Hugging Face server; `local` uses `HF_REALTIME_WS_URL`; `azure` uses your Azure OpenAI realtime deployment (see [Azure OpenAI realtime](#azure-openai-realtime)). Defaults to `deployed`. |
 | `HF_REALTIME_WS_URL` | Direct websocket endpoint for your own Hugging Face backend. Accepts either a base URL like `ws://127.0.0.1:8765/v1` or the full websocket URL `ws://127.0.0.1:8765/v1/realtime`. Used when `HF_REALTIME_CONNECTION_MODE=local`. |
 | `HF_TOKEN` | Optional token for Hugging Face access. Local endpoints receive only this explicitly configured token. |
+| `AZURE_OPENAI_ENDPOINT` | Azure OpenAI resource endpoint, such as `https://<resource>.openai.azure.com`. Used when `HF_REALTIME_CONNECTION_MODE=azure`. |
+| `AZURE_OPENAI_API_KEY` | Key 1 or Key 2 of that resource. Used when `HF_REALTIME_CONNECTION_MODE=azure`. |
+| `AZURE_OPENAI_REALTIME_DEPLOYMENT` | Name of the realtime model deployment, such as `gpt-realtime-2.1-mini`. Used when `HF_REALTIME_CONNECTION_MODE=azure`. |
+| `AZURE_OPENAI_TRANSCRIPTION_MODEL` | Model that transcribes what the user says in Azure mode. Defaults to `whisper-1`. |
 | `REACHY_MINI_APP_TIMEOUT_MINUTES` | Minutes of inactivity before Reachy goes to sleep and the app stops. Defaults to `1440` (one day); set to `0` to disable. |
 | `REACHY_MINI_INSTANCE_PATH` | Directory for this instance's data: long-term memory, user personalities and settings. Defaults to `conversation_app` beside the daemon's own config (`~/.config/reachy_mini` on Linux). Data written by an older version inside the installed package is copied over once. |
 | `REACHY_MINI_MEMORY_ENABLED` | Long-term memory. When `false`, remembered facts stay on disk but are not injected into the prompt, and the `remember` / `forget` tools decline. Defaults to `true`. |
@@ -166,7 +170,28 @@ HF_REALTIME_CONNECTION_MODE=local
 HF_REALTIME_WS_URL=ws://127.0.0.1:8765/v1/realtime
 ```
 
-In the web UI's Settings view, the Connection section lets you choose either the built-in server or a local `host:port` target. The UI writes `HF_REALTIME_CONNECTION_MODE` for you, and the local path writes `HF_REALTIME_WS_URL` with a default of `localhost:8765`.
+In the web UI's Settings view, the Connection section lets you choose the built-in server, a local `host:port` target, or Azure OpenAI. The UI writes `HF_REALTIME_CONNECTION_MODE` for you, and the local path writes `HF_REALTIME_WS_URL` with a default of `localhost:8765`.
+
+### Azure OpenAI realtime
+
+The `azure` mode replaces the Hugging Face backend with a speech-to-speech model on your own Azure OpenAI resource, such as `gpt-realtime-2.1` or `gpt-realtime-2.1-mini`. One model listens, thinks and answers in audio, with no text step in between. Personalities, tools, memory, gestures and motion work as with the Hugging Face backend.
+
+- **Set it up in the UI.** In **Settings → Connection**, choose **Azure OpenAI** and enter the endpoint, the deployment name and a key (Key 1 or Key 2 under the resource's **Keys and Endpoint** in the Azure portal). This is the way on a robot where the app was installed from the desktop app. The key is stored in the instance directory's `settings.json`, readable by its owner only, and the UI never shows it again; leave the field empty to keep it.
+- **Or in the `.env`:**
+
+  ```env
+  HF_REALTIME_CONNECTION_MODE=azure
+  AZURE_OPENAI_ENDPOINT=https://<resource>.openai.azure.com
+  AZURE_OPENAI_API_KEY=<key>
+  AZURE_OPENAI_REALTIME_DEPLOYMENT=gpt-realtime-2.1-mini
+  ```
+
+  Values saved in the UI win over the `.env`.
+- **Voices.** Azure realtime speaks only OpenAI's voices: `alloy`, `ash`, `ballad`, `cedar` (default), `coral`, `echo`, `marin`, `sage`, `shimmer`, `verse`. A personality that names a Hugging Face voice such as `Aiden` falls back to `cedar` in this mode.
+- **Audio.** Azure takes and sends 24 kHz PCM; the app converts to and from the robot's 16 kHz with [soxr](https://github.com/dofuuz/python-soxr).
+- **Languages.** The language picker offers 30 languages in this mode, among them Persian (فارسی), Dutch, Arabic, Turkish, Hindi and Urdu; transcripts in right-to-left languages read right to left. OpenAI publishes no fixed list, so any other ISO 639-1 code can be set with `REALTIME_TRANSCRIPTION_LANGUAGE` in the `.env`. With `auto`, transcription detects the language.
+- **Transcription.** What the user says is transcribed by `whisper-1`, which Azure serves without a deployment of its own. Another model, such as `gpt-realtime-whisper`, needs its own deployment on the resource: set `AZURE_OPENAI_TRANSCRIPTION_MODEL` to that deployment's name, or transcription fails with `DeploymentNotFound` (the conversation itself goes on, since the realtime model hears the audio directly). OpenAI retires `whisper-1` on its own API on 26 February 2027.
+- **Cost.** Azure bills each conversation per token; the Hugging Face server is free.
 
 ## Running the app
 

@@ -1873,3 +1873,139 @@ async def test_refresh_tools_pushes_the_current_tool_list_to_the_live_session(mo
     session = handler.connection.session.update.await_args.kwargs["session"]
     assert [tool["name"] for tool in session["tools"]] == ["create_accessory_personality"]
     assert "instructions" not in session
+
+
+def _azure_settings(monkeypatch: Any) -> None:
+    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "azure")
+    monkeypatch.setattr(config, "AZURE_OPENAI_ENDPOINT", "https://robot.openai.azure.com/")
+    monkeypatch.setattr(config, "AZURE_OPENAI_API_KEY", "azure-secret")
+    monkeypatch.setattr(config, "AZURE_OPENAI_REALTIME_DEPLOYMENT", "gpt-realtime-2.1")
+    monkeypatch.setattr(config, "AZURE_OPENAI_TRANSCRIPTION_MODEL", "whisper-1")
+
+
+@pytest.mark.asyncio
+async def test_build_realtime_client_azure_connects_to_the_deployment(monkeypatch: Any) -> None:
+    """Azure mode talks to the resource's v1 API with its own key, never to the Hugging Face allocator."""
+    client_kwargs: dict[str, Any] = {}
+
+    def _no_allocator(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("session allocator should not be called in Azure mode")
+
+    monkeypatch.setattr(hf_mod, "AsyncOpenAI", _fake_openai_client(client_kwargs))
+    monkeypatch.setattr(hf_mod.httpx, "AsyncClient", _no_allocator)
+    monkeypatch.setattr(hf_mod, "get_token", lambda: "hf-cached")
+    _azure_settings(monkeypatch)
+    handler = _plain_handler()
+
+    await handler._build_realtime_client()
+
+    assert client_kwargs == {
+        "api_key": "azure-secret",
+        "base_url": "https://robot.openai.azure.com/openai/v1",
+        "websocket_base_url": "wss://robot.openai.azure.com/openai/v1",
+    }
+    assert handler._realtime_model == "gpt-realtime-2.1"
+    assert handler._realtime_connect_query == {}
+
+
+@pytest.mark.asyncio
+async def test_build_realtime_client_azure_requires_its_settings(monkeypatch: Any) -> None:
+    """A missing key stops the connection with a message naming the settings, instead of a failed handshake."""
+    _azure_settings(monkeypatch)
+    monkeypatch.setattr(config, "AZURE_OPENAI_API_KEY", "")
+
+    with pytest.raises(RuntimeError, match="AZURE_OPENAI_API_KEY"):
+        await _plain_handler()._build_realtime_client()
+
+
+@pytest.mark.parametrize(("language", "expected"), [("auto", None), ("nl", "nl")])
+def test_azure_session_uses_24khz_pcm_and_an_openai_voice(
+    monkeypatch: Any, language: str, expected: str | None
+) -> None:
+    """Azure sessions use 24 kHz PCM, OpenAI's default voice, and leave "auto" out of the transcription."""
+    _azure_settings(monkeypatch)
+    monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", language)
+    monkeypatch.setattr(config, "PROFILE_LANGUAGES", {})
+    handler = _plain_handler()
+    handler._realtime_model = "gpt-realtime-2.1"
+
+    audio = handler._get_session_config([])["audio"]
+
+    assert audio["input"]["format"] == {"type": "audio/pcm", "rate": 24000}
+    assert audio["output"]["format"] == {"type": "audio/pcm", "rate": 24000}
+    assert audio["output"]["voice"] == "cedar"
+    assert audio["input"]["transcription"]["model"] == "whisper-1"
+    assert audio["input"]["transcription"].get("language") == expected
+
+
+@pytest.mark.asyncio
+async def test_run_realtime_session_azure_names_the_deployment(monkeypatch: Any) -> None:
+    """The deployment goes to the websocket connect call as the model."""
+    _azure_settings(monkeypatch)
+    captured_connect: dict[str, Any] = {}
+    handler = _session_handler(monkeypatch, ())
+    handler.client = _make_fake_realtime_client(captured_connect=captured_connect)
+    handler._realtime_model = "gpt-realtime-2.1"
+
+    await handler._run_realtime_session()
+
+    assert captured_connect["model"] == "gpt-realtime-2.1"
+
+
+@pytest.mark.asyncio
+async def test_azure_microphone_audio_is_sent_at_24khz(monkeypatch: Any) -> None:
+    """The robot's 16 kHz microphone reaches Azure at 24 kHz, while local VAD still hears 16 kHz."""
+    handler = _plain_handler()
+    handler.connection = AsyncMock()
+    handler._local_vad = MagicMock()
+    handler._local_vad.process.return_value = False
+    handler._mic_resampler = hf_mod.soxr.ResampleStream(16000, 24000, 1, dtype="int16")
+    frame = (np.sin(np.arange(320) * 2 * np.pi * 440 / 16000) * 8000).astype(np.int16)
+
+    for _ in range(50):  # one second of 20 ms frames
+        await handler.receive((16000, frame))
+
+    sent = sum(
+        len(base64.b64decode(c.kwargs["audio"])) // 2
+        for c in handler.connection.input_audio_buffer.append.await_args_list
+    )
+    assert 24000 - 600 <= sent <= 24000  # less only by the converter's ~16 ms of look-ahead
+    assert {c.args[0].size for c in handler._local_vad.process.call_args_list} == {320}
+    assert {c.args[1] for c in handler._local_vad.process.call_args_list} == {16000}
+    if handler._local_speech_timeout is not None:
+        handler._local_speech_timeout.cancel()
+
+
+@pytest.mark.asyncio
+async def test_azure_reply_audio_plays_at_16khz_without_losing_the_tail(monkeypatch: Any) -> None:
+    """Azure's 24 kHz reply is converted to the robot's 16 kHz, and the end of the reply is flushed out."""
+    _azure_settings(monkeypatch)
+    pcm = (np.sin(np.arange(480) * 2 * np.pi * 440 / 24000) * 8000).astype(np.int16)  # 20 ms at 24 kHz
+    delta = base64.b64encode(pcm.tobytes()).decode("utf-8")
+    events = (
+        *(_FakeEvent("response.output_audio.delta", delta=delta) for _ in range(5)),
+        _FakeEvent("response.output_audio.done"),
+    )
+    handler = _session_handler(monkeypatch, events)
+    handler._realtime_model = "gpt-realtime-2.1"
+
+    await handler._run_realtime_session()
+
+    frames = [item for item in _drain(handler) if isinstance(item, tuple)]
+    assert {rate for rate, _ in frames} == {16000}
+    assert sum(array.size for _, array in frames) == 5 * 320
+    assert handler._reply_resampler is None
+
+
+def test_azure_session_in_farsi_tells_the_model_and_the_transcription(monkeypatch: Any) -> None:
+    """A Farsi conversation sets the transcription language and tells the model to speak Persian."""
+    _azure_settings(monkeypatch)
+    monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", "fa")
+    monkeypatch.setattr(config, "PROFILE_LANGUAGES", {})
+    handler = _plain_handler()
+    handler._realtime_model = "gpt-realtime-2.1-mini"
+
+    session = handler._get_session_config([])
+
+    assert session["audio"]["input"]["transcription"]["language"] == "fa"
+    assert "Speak only Persian, starting with your first greeting" in session["instructions"]

@@ -24,6 +24,7 @@ from reachy_mini_conversation_app.config import (
     HF_BACKEND,
     LOCKED_PROFILE,
     GESTURES_LEVELS,
+    AZURE_CONNECTION_MODE,
     HF_REALTIME_WS_URL_ENV,
     HF_LOCAL_CONNECTION_MODE,
     HF_DEPLOYED_CONNECTION_MODE,
@@ -38,6 +39,7 @@ from reachy_mini_conversation_app.config import (
     parse_hf_direct_target,
     normalize_gestures_level,
     get_hf_connection_selection,
+    parse_azure_openai_endpoint,
     refresh_runtime_config_from_env,
 )
 from reachy_mini_conversation_app.prompts import get_session_voice, get_session_language, get_session_instructions
@@ -669,6 +671,10 @@ class LocalStream:
                 "hf_connection_mode": hf_connection_selection.mode,
                 "hf_direct_host": hf_direct_host,
                 "hf_direct_port": hf_direct_port,
+                # The key itself never leaves the robot; the page only learns whether one is saved.
+                "azure_endpoint": (config.AZURE_OPENAI_ENDPOINT or "").strip() or None,
+                "azure_deployment": (config.AZURE_OPENAI_REALTIME_DEPLOYMENT or "").strip() or None,
+                "has_azure_api_key": bool((config.AZURE_OPENAI_API_KEY or "").strip()),
                 "can_proceed": has_hf_connection,
                 "can_proceed_with_hf": has_hf_connection,
                 "requires_restart": not self._can_rebuild_handler(),
@@ -764,6 +770,43 @@ class LocalStream:
                         "missing Hugging Face session url", reason="missing_hf_session_url", code=-32602
                     )
                 self._persist_hf_allocator_connection()
+            elif hf_mode == AZURE_CONNECTION_MODE:
+                # Empty fields keep what is saved (or set in the .env), so the key is typed once and never sent back.
+                azure_endpoint = str(params.get("azure_endpoint") or "").strip() or None
+                azure_deployment = str(params.get("azure_deployment") or "").strip() or None
+                azure_api_key = str(params.get("azure_api_key") or "").strip() or None
+                if azure_endpoint is not None:
+                    try:
+                        parse_azure_openai_endpoint(azure_endpoint)
+                    except ValueError as exc:
+                        raise JsonRpcError(
+                            "Azure OpenAI endpoint must start with https://",
+                            reason="invalid_azure_endpoint",
+                            code=-32602,
+                        ) from exc
+                missing = [
+                    label
+                    for label, value in (
+                        ("endpoint", azure_endpoint or config.AZURE_OPENAI_ENDPOINT),
+                        ("deployment", azure_deployment or config.AZURE_OPENAI_REALTIME_DEPLOYMENT),
+                        ("API key", azure_api_key or config.AZURE_OPENAI_API_KEY),
+                    )
+                    if not (value or "").strip()
+                ]
+                if missing:
+                    raise JsonRpcError(
+                        f"Azure OpenAI {', '.join(missing)} required",
+                        reason="missing_azure_config",
+                        code=-32602,
+                    )
+                self._save_settings(
+                    AppSettings(
+                        hf_connection_mode=AZURE_CONNECTION_MODE,
+                        azure_endpoint=azure_endpoint,
+                        azure_deployment=azure_deployment,
+                        azure_api_key=azure_api_key,
+                    )
+                )
             else:
                 raise JsonRpcError("invalid Hugging Face mode", reason="invalid_hf_mode", code=-32602)
 

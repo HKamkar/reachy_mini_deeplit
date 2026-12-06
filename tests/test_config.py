@@ -90,3 +90,70 @@ def test_gestures_level_follows_environment(
     monkeypatch.setattr(config.config, "GESTURES_LEVEL", "unset")
     config.refresh_runtime_config_from_env()
     assert config.config.GESTURES_LEVEL == expected
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://robot.openai.azure.com",
+        "https://robot.openai.azure.com/",
+        "https://robot.openai.azure.com/openai/v1/",
+    ],
+)
+def test_parse_azure_openai_endpoint_targets_the_v1_api(endpoint: str) -> None:
+    """The resource endpoint maps to the v1 API over HTTPS and WSS, with or without the /openai/v1 suffix."""
+    assert config.parse_azure_openai_endpoint(endpoint) == (
+        "https://robot.openai.azure.com/openai/v1",
+        "wss://robot.openai.azure.com/openai/v1",
+    )
+
+
+def test_parse_azure_openai_endpoint_rejects_plain_http() -> None:
+    """The key must never travel over an unencrypted connection."""
+    with pytest.raises(ValueError):
+        config.parse_azure_openai_endpoint("http://robot.openai.azure.com")
+
+
+def test_azure_mode_offers_openai_voices(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Azure OpenAI realtime only speaks OpenAI's voices; the Hugging Face modes keep the Qwen3-TTS ones."""
+    monkeypatch.setattr(config.config, "HF_REALTIME_CONNECTION_MODE", "azure")
+    assert config.get_available_voices() == config.AZURE_AVAILABLE_VOICES
+    assert config.get_default_voice() == "cedar"
+
+    monkeypatch.setattr(config.config, "HF_REALTIME_CONNECTION_MODE", "deployed")
+    assert config.get_available_voices() == config.HF_AVAILABLE_VOICES
+    assert config.get_default_voice() == config.HF_DEFAULTS.voice
+
+
+@pytest.mark.parametrize(
+    "missing", ["AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_REALTIME_DEPLOYMENT"]
+)
+def test_azure_connection_needs_endpoint_key_and_deployment(monkeypatch: pytest.MonkeyPatch, missing: str) -> None:
+    """Azure mode is ready only once the endpoint, key and deployment are all set."""
+    monkeypatch.setenv("HF_REALTIME_CONNECTION_MODE", "azure")
+    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://robot.openai.azure.com")
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "secret")
+    monkeypatch.setenv("AZURE_OPENAI_REALTIME_DEPLOYMENT", "gpt-realtime-2.1")
+    monkeypatch.delenv("AZURE_OPENAI_TRANSCRIPTION_MODEL", raising=False)
+    # Restored after the test: the reloads below rewrite the shared runtime config.
+    for name in ("HF_REALTIME_CONNECTION_MODE", *(n for n in vars(config.Config) if n.startswith("AZURE_"))):
+        monkeypatch.setattr(config.config, name, getattr(config.config, name))
+    config.refresh_runtime_config_from_env()
+
+    selection = config.get_hf_connection_selection()
+    assert (selection.mode, selection.has_target) == ("azure", True)
+    assert config.config.AZURE_OPENAI_TRANSCRIPTION_MODEL == config.AZURE_DEFAULT_TRANSCRIPTION_MODEL
+
+    monkeypatch.setenv(missing, " ")
+    config.refresh_runtime_config_from_env()
+    assert config.get_hf_connection_selection().has_target is False
+
+
+def test_azure_languages_are_valid_two_letter_codes_with_native_names() -> None:
+    """Every Azure language can be saved by language.set and shows its own name in the picker."""
+    codes = [language.code for language in config.AZURE_SPEECH_LANGUAGES]
+    assert len(codes) == len(set(codes))
+    assert all(len(code) == 2 and code.isascii() and code.islower() for code in codes)
+    assert all(language.native_name and not language.flag for language in config.AZURE_SPEECH_LANGUAGES)
+    persian = next(language for language in config.AZURE_SPEECH_LANGUAGES if language.code == "fa")
+    assert (persian.name, persian.native_name) == ("Persian", "فارسی")

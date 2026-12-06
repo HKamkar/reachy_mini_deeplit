@@ -8,7 +8,7 @@ from collections.abc import Callable
 
 from reachy_mini.io.jsonrpc import JsonRpcError
 from reachy_mini.apps.jsonrpc_server import JsonRpcServer
-from reachy_mini_conversation_app.config import HF_SPEECH_LANGUAGES, config
+from reachy_mini_conversation_app.config import config, get_speech_languages
 from reachy_mini_conversation_app.prompts import get_session_language
 from reachy_mini_conversation_app.profile_store import canonical_profile_name
 
@@ -36,7 +36,7 @@ def register_language_methods(
             "default_language": config.REALTIME_TRANSCRIPTION_LANGUAGE,
             "profile": profile,
             "profile_language": config.PROFILE_LANGUAGES.get(profile),
-            "choices": [asdict(choice) for choice in HF_SPEECH_LANGUAGES],
+            "choices": [asdict(choice) for choice in get_speech_languages()],
         }
 
     def _set(params: dict[str, Any]) -> dict[str, object]:

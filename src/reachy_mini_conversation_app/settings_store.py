@@ -9,6 +9,7 @@ environment, and produced #532 (an unquoted value with a newline wrote an
 unrelated key).
 """
 
+import os
 import json
 import logging
 import threading
@@ -46,6 +47,9 @@ class AppSettings:
     local_barge_in_enabled: bool | None = None
     gestures_enabled: bool | None = None
     gestures_level: str | None = None
+    azure_endpoint: str | None = None
+    azure_deployment: str | None = None
+    azure_api_key: str | None = None
 
 
 def _settings_path(instance_path: str | Path | None) -> Path | None:
@@ -108,6 +112,9 @@ def _read_unlocked(path: Path | None) -> AppSettings:
         local_barge_in_enabled=_flag(payload, "local_barge_in_enabled"),
         gestures_enabled=_flag(payload, "gestures_enabled"),
         gestures_level=normalize_gestures_level(payload.get("gestures_level")),
+        azure_endpoint=_text(payload, "azure_endpoint"),
+        azure_deployment=_text(payload, "azure_deployment"),
+        azure_api_key=_text(payload, "azure_api_key"),
     )
 
 
@@ -130,7 +137,11 @@ def update_settings(instance_path: str | Path | None, changes: AppSettings) -> A
         payload: dict[str, Any] = {"version": SETTINGS_VERSION}
         payload.update({name: value for name, value in asdict(merged).items() if value is not None})
         temporary = path.with_suffix(f"{path.suffix}.tmp")
-        temporary.write_text(f"{json.dumps(payload, indent=2, sort_keys=True)}\n", encoding="utf-8")
+        # The file can hold the Azure OpenAI key: readable by its owner only, from the moment it exists.
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(f"{json.dumps(payload, indent=2, sort_keys=True)}\n")
+        temporary.chmod(0o600)
         temporary.replace(path)
         logger.info("Persisted %s to %s", ", ".join(sorted(updates)), path)
         return merged
@@ -160,6 +171,12 @@ def apply_settings_to_runtime(settings: AppSettings) -> None:
         config.GESTURES_ENABLED = settings.gestures_enabled
     if settings.gestures_level is not None:
         config.GESTURES_LEVEL = settings.gestures_level
+    if settings.azure_endpoint is not None:
+        config.AZURE_OPENAI_ENDPOINT = settings.azure_endpoint
+    if settings.azure_deployment is not None:
+        config.AZURE_OPENAI_REALTIME_DEPLOYMENT = settings.azure_deployment
+    if settings.azure_api_key is not None:
+        config.AZURE_OPENAI_API_KEY = settings.azure_api_key
 
 
 def load_settings_into_runtime(instance_path: str | Path | None) -> AppSettings:
