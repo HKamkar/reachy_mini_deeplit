@@ -9,7 +9,7 @@ authors = [
   { name = "H. Kamkar", email = "kamkar@deeplit.ai" },
   { name = "Pollen Robotics", email = "contact@pollen-robotics.com" },
 ]
-description = "Reachy Mini Deeplit: Azure OpenAI realtime, per-personality memory, built on Pollen Robotics' conversation app"
+description = "Reachy Mini Deeplit Robotics: Deeplit Robotics' extension of Pollen Robotics' conversation app"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
