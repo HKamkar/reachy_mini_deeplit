@@ -7,6 +7,13 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.2.2 (2026-12-07)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- Deeplit voice mode offers Pollen's ten languages (English, French, Spanish, German, Italian, Portuguese, Russian, Chinese, Japanese, Korean); the server finds the language you speak. Farsi stays in the Azure mode.
+
+
 ## 1.2.1 (2026-12-07)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
