@@ -124,6 +124,7 @@ def run(
     from reachy_mini_deeplit.config import (
         APP_VERSION,
         AZURE_CONNECTION_MODE,
+        DEEPLIT_CONNECTION_MODE,
         HF_LOCAL_CONNECTION_MODE,
         config,
         set_instance_path,
@@ -212,6 +213,8 @@ def run(
         hf_connection_selection = get_hf_connection_selection()
         if hf_connection_selection.mode == AZURE_CONNECTION_MODE:
             transport_label = "Azure OpenAI realtime"
+        elif hf_connection_selection.mode == DEEPLIT_CONNECTION_MODE:
+            transport_label = "Deeplit voice"
         elif hf_connection_selection.mode == HF_LOCAL_CONNECTION_MODE and hf_connection_selection.has_target:
             transport_label = "Hugging Face direct websocket"
         else:

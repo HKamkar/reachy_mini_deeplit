@@ -1160,6 +1160,49 @@ button {
   display: none;
 }
 
+.talk-log__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 8px;
+}
+
+.talk-log__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.talk-log__clear:hover {
+  background: var(--bg-elev);
+  color: var(--text);
+}
+
+.talk-log__clear:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.talk-log__clear svg {
+  width: 18px;
+  height: 18px;
+}
+
+.talk-log__error {
+  margin: 0;
+  padding: 0 16px 8px;
+  color: var(--danger, #e5484d);
+  font-size: 0.85rem;
+}
+
 .talk-log__title {
   margin: 0;
   padding: 12px 16px;

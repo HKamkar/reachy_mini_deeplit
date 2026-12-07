@@ -3,7 +3,8 @@
  * of this run, so a page opened mid-conversation still shows earlier turns.
  * Timings show only when Settings turns them on (saved in this browser). */
 
-import { getConversationHistory, subscribe, untilReady } from "../api.js";
+import { describeError, forgetConversation, getConversationHistory, subscribe, untilReady } from "../api.js";
+import { confirmDialog } from "./confirm-dialog.js";
 import { SHOW_LATENCIES_KEY } from "../constants.js";
 import { h } from "../ui.js";
 
@@ -39,12 +40,49 @@ export function createConversationPanel({ toggle, signal }) {
     role: "log",
     "data-empty": "The conversation will show up here.",
   });
+  const clearButton = h(
+    "button",
+    {
+      type: "button",
+      class: "talk-log__clear",
+      title: "Clear the conversation",
+      "aria-label": "Clear the conversation",
+      html:
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
+        'stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+    }
+  );
+  const clearError = h("p", { class: "talk-log__error", role: "status", hidden: true });
   const root = h(
     "aside",
     { id: "talk-log", class: "talk-log", "aria-label": "Conversation" },
-    h("h2", { class: "talk-log__title" }, "Conversation"),
+    h("div", { class: "talk-log__head" }, h("h2", { class: "talk-log__title" }, "Conversation"), clearButton),
+    clearError,
     list
   );
+  clearButton.addEventListener("click", async () => {
+    const confirmed = await confirmDialog({
+      title: "Clear the conversation?",
+      message:
+        "The current personality forgets this conversation: its saved turns and their summary are deleted and the " +
+        "conversation starts over. Facts it remembers stay (Memory page).",
+      confirmLabel: "Clear",
+      danger: true,
+      signal,
+    });
+    if (!confirmed) return;
+    clearButton.disabled = true;
+    clearError.hidden = true;
+    try {
+      // The app clears every open panel (conversation.cleared) once the conversation is gone.
+      await forgetConversation();
+    } catch (error) {
+      clearError.textContent = `Could not clear: ${describeError(error)}`;
+      clearError.hidden = false;
+    } finally {
+      clearButton.disabled = false;
+    }
+  });
   const onToggle = () => setOpen(root.hidden);
   toggle.addEventListener("click", onToggle);
   toggle.hidden = false;

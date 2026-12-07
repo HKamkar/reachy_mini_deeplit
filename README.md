@@ -109,7 +109,7 @@ Copy `.env.example` to `.env` when you want to point Hugging Face at your own lo
 | `GESTURES_ENABLED` | Speech-driven gestures. Defaults to `true`. The robot plays a matching recorded emotion as it starts an expressive sentence and reacts to what the user says, with no tool call; neutral sentences get none. A 118 MB multilingual gesture model (MiniLM fine-tuned to pick a move) is downloaded to the Hugging Face cache on first use and runs on CPU with ONNX Runtime; once loaded it uses about 200 MB of RAM. The **Movement** switch in the settings UI overrides it and applies without a restart. |
 | `GESTURES_LEVEL` | How readily the robot gestures: `when_necessary`, `when_sure` (default), `when_unsure` or `every_sentence`. Each level sets how sure the gesture model must be before a gesture plays. `every_sentence` also fills the robot's plain sentences with a calm nod or thinking look, unless it already reacted to what the user said, and lets a reaction and a confident reply gesture play one after the other. The **Expressiveness** control under **Movement** in the settings UI overrides it. |
 | `LOCAL_VAD_ENABLED` | Local Silero speech detection for faster physical listening reactions. Defaults to `true`; set to `false` to use server VAD alone for movement. |
-| `HF_REALTIME_CONNECTION_MODE` | Backend selector: `deployed` uses the built-in Hugging Face server; `local` uses `HF_REALTIME_WS_URL`; `azure` uses your Azure OpenAI realtime deployment (see [Azure OpenAI realtime](#azure-openai-realtime)). Defaults to `deployed`. |
+| `HF_REALTIME_CONNECTION_MODE` | Backend selector: `deployed` uses the built-in Hugging Face server; `local` uses `HF_REALTIME_WS_URL`; `azure` uses your Azure OpenAI realtime deployment (see [Azure OpenAI realtime](#azure-openai-realtime)); `deeplit` uses Deeplit's own speech server (see [Deeplit voice](#deeplit-voice)). Defaults to `deployed`. |
 | `HF_REALTIME_WS_URL` | Direct websocket endpoint for your own Hugging Face backend. Accepts either a base URL like `ws://127.0.0.1:8765/v1` or the full websocket URL `ws://127.0.0.1:8765/v1/realtime`. Used when `HF_REALTIME_CONNECTION_MODE=local`. |
 | `HF_TOKEN` | Optional token for Hugging Face access. Local endpoints receive only this explicitly configured token. |
 | `AZURE_OPENAI_ENDPOINT` | Azure OpenAI resource endpoint, such as `https://<resource>.openai.azure.com`. Used when `HF_REALTIME_CONNECTION_MODE=azure`. |
@@ -171,7 +171,7 @@ HF_REALTIME_CONNECTION_MODE=local
 HF_REALTIME_WS_URL=ws://127.0.0.1:8765/v1/realtime
 ```
 
-In the web UI's Settings view, the Connection section lets you choose the built-in server, a local `host:port` target, or Azure OpenAI. The UI writes `HF_REALTIME_CONNECTION_MODE` for you, and the local path writes `HF_REALTIME_WS_URL` with a default of `localhost:8765`.
+In the web UI's Settings view, the Connection section lets you choose the built-in server, a local `host:port` target, Azure OpenAI or Deeplit voice. The UI writes `HF_REALTIME_CONNECTION_MODE` for you, and the local path writes `HF_REALTIME_WS_URL` with a default of `localhost:8765`.
 
 ### Azure OpenAI realtime
 
@@ -196,6 +196,16 @@ The `azure` mode replaces the Hugging Face backend with a speech-to-speech model
 - **Interrupting.** Azure writes a whole reply in about a second, long before the robot has finished saying it. When you talk over the robot, the app stops the playback and cuts the model's copy of the reply down to what was played (`conversation.item.truncate`), so the model knows where you stopped it instead of carrying on from words you never heard.
 - **Long talks.** Azure ends every realtime session after 60 minutes. The app then opens a new one by itself, with the personality's last turns and without a new greeting, so the robot keeps listening. A session that ran for a minute or more starts the retry count afresh, so WiFi drops spread over a day never make the app give up.
 - **Cost.** Azure bills each conversation per token; the Hugging Face server is free.
+
+### Deeplit voice
+
+The `deeplit` mode talks to Deeplit's own speech server: a [speech-to-speech](https://github.com/huggingface/speech-to-speech) pipeline with streamed transcription, a chat model and Azure AI Speech's native voices (Farsi sentences get a Farsi voice, English sentences an English one; the reply follows the language you spoke). It answers about 2 seconds after you stop talking and costs far less per hour than a realtime model. Personalities, tools, memory, gestures and motion work as in the other modes.
+
+- **Set it up in the UI.** In **Settings → Connection**, choose **Deeplit voice**. It uses the Deeplit services address and API key (see [Telling voices apart](#telling-voices-apart)); the server has no login of its own and is reached only through that address (`/v1/realtime`).
+- **Or in the `.env`:** `HF_REALTIME_CONNECTION_MODE=deeplit` with `DEEPLIT_SERVICES_URL` and `DEEPLIT_SERVICES_API_KEY`.
+- **Languages.** The picker offers the same 30 languages as Azure, and the chosen one reaches the instructions, but the server is set up for Farsi and English: it transcribes those two and has a native voice for each. Another language needs the server's settings changed.
+- **Restarts.** When the server is redeployed, the app keeps trying to reconnect for about two minutes.
+- **Known gaps.** The robot sometimes makes a move without saying anything, and questions about what the camera sees are not yet tested in this mode.
 
 ### Telling voices apart
 
@@ -321,6 +331,10 @@ readable only by the app's user, and kept across restarts and updates. Nothing i
 - **The Memory page** (header button **Memory**) shows each personality's and the household's facts:
   move a fact between a personality and the household, remove it, clear a list, or forget a
   personality's conversation. Deleting a personality deletes its memory too.
+- **The conversation panel** (header button with the speech bubble) has a **Clear** button: after a confirmation the
+  active personality forgets the conversation for real (saved turns and summary deleted, the live session started
+  over) and every open panel is cleared; remembered facts stay. Switching personality starts the panel over with
+  that personality's own conversation.
 - **The phone app** calls `memory.list`, `memory.forget` and `memory.clear` without a list: they act on
   what the active personality knows, its own facts and the household's.
 

@@ -146,7 +146,8 @@ export const listMemoryFacts = (scope) => rpcCall("memory.list", { scope });
 export const forgetMemoryFact = (id, scope) => rpcCall("memory.forget", { id, scope });
 export const moveMemoryFact = (id, from, to) => rpcCall("memory.move", { id, from, to });
 export const clearMemoryFacts = (scope) => rpcCall("memory.clear", { scope });
-export const forgetConversation = (scope) => rpcCall("memory.forget_conversation", { scope });
+// Without a scope: the active personality's conversation.
+export const forgetConversation = (scope) => rpcCall("memory.forget_conversation", scope ? { scope } : {});
 export const getMicState = () => rpcCall("conversation.mic", {});
 
 // Deeplit's own cloud services: one address and one key for all of them (Settings).

@@ -13,7 +13,12 @@ import pytest
 
 import reachy_mini_deeplit.conversation_handler as conv_mod
 import reachy_mini_deeplit.huggingface_realtime as hf_mod
-from reachy_mini_deeplit.config import config, get_default_voice, refresh_runtime_config_from_env
+from reachy_mini_deeplit.config import (
+    DEEPLIT_AVAILABLE_VOICES,
+    config,
+    get_default_voice,
+    refresh_runtime_config_from_env,
+)
 from reachy_mini_deeplit.streaming import AdditionalOutputs
 from reachy_mini_deeplit.profile_voices import write_profile_voice_override
 from reachy_mini_deeplit.tools.core_tools import ToolDependencies
@@ -1948,6 +1953,57 @@ def test_azure_session_uses_24khz_pcm_an_openai_voice_and_no_transcription_model
     assert audio["input"]["turn_detection"]["type"] == "server_vad"
 
 
+def _deeplit_settings(monkeypatch: Any) -> None:
+    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "deeplit")
+    monkeypatch.setattr(config, "SERVICES_URL", "https://services.example.net")
+    monkeypatch.setattr(config, "SERVICES_API_KEY", "services-secret")
+    monkeypatch.setattr(config, "DEEPLIT_VOICE_WS_URL", None)
+
+
+@pytest.mark.asyncio
+async def test_build_realtime_client_deeplit_voice_uses_the_services_address_and_key(monkeypatch: Any) -> None:
+    """Deeplit voice connects to /v1/realtime on the services address with the services key, no allocator."""
+    client_kwargs: dict[str, Any] = {}
+
+    def _no_allocator(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("session allocator should not be called in Deeplit voice mode")
+
+    monkeypatch.setattr(hf_mod, "AsyncOpenAI", _fake_openai_client(client_kwargs))
+    monkeypatch.setattr(hf_mod.httpx, "AsyncClient", _no_allocator)
+    _deeplit_settings(monkeypatch)
+    handler = _plain_handler()
+
+    await handler._build_realtime_client()
+
+    assert client_kwargs["api_key"] == "services-secret"
+    assert client_kwargs["websocket_base_url"] == "wss://services.example.net/v1"
+    assert handler._realtime_model is None
+
+
+@pytest.mark.asyncio
+async def test_build_realtime_client_deeplit_voice_requires_the_services_address(monkeypatch: Any) -> None:
+    """Without the services address the connection stops with a message naming the setting."""
+    _deeplit_settings(monkeypatch)
+    monkeypatch.setattr(config, "SERVICES_URL", "")
+
+    with pytest.raises(RuntimeError, match="Deeplit services address"):
+        await _plain_handler()._build_realtime_client()
+
+
+@pytest.mark.parametrize("language", ["auto", "fa"])
+def test_deeplit_voice_session_sends_no_language_and_a_tts_voice(monkeypatch: Any, language: str) -> None:
+    """The voice server sets its own expected languages and refuses another; the voice is a tts one."""
+    _deeplit_settings(monkeypatch)
+    monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", language)
+    monkeypatch.setattr(config, "PROFILE_LANGUAGES", {})
+    handler = _plain_handler()
+
+    audio = handler._get_session_config([])["audio"]
+
+    assert "language" not in audio["input"]["transcription"]
+    assert audio["output"]["voice"] in DEEPLIT_AVAILABLE_VOICES
+
+
 @pytest.mark.asyncio
 async def test_run_realtime_session_azure_names_the_deployment(monkeypatch: Any) -> None:
     """The deployment goes to the websocket connect call as the model."""
@@ -2501,6 +2557,71 @@ async def test_dropped_connections_hours_apart_never_add_up_to_giving_up(monkeyp
 
 
 @pytest.mark.asyncio
+async def test_deeplit_voice_waits_about_two_minutes_for_its_server_to_come_back(monkeypatch: Any) -> None:
+    """A deploy restarts the Deeplit voice server: refused connections and 1013 closes are retried for ~2 minutes."""
+    from websockets.frames import Close
+
+    _deeplit_settings(monkeypatch)
+    handler = _plain_handler()
+    monkeypatch.setattr(handler, "_build_realtime_client", AsyncMock(return_value=MagicMock()))
+    pauses = AsyncMock()
+    monkeypatch.setattr(hf_mod.asyncio, "sleep", pauses)
+    monkeypatch.setattr(hf_mod.random, "uniform", lambda *_: 0.0)
+    runs: list[int] = []
+
+    async def run_session() -> None:
+        runs.append(len(runs))
+        if len(runs) < 11:  # ten failures, alternately refused and closed with "try again shortly"
+            if len(runs) % 2:
+                raise ConnectionRefusedError("server restarting")
+            raise hf_mod.ConnectionClosedError(Close(1013, "try again shortly"), None)
+
+    monkeypatch.setattr(handler, "_run_realtime_session", run_session)
+
+    await handler.start_up()
+
+    assert len(runs) == 11
+    waited = sum(call.args[0] for call in pauses.await_args_list)
+    assert 90 <= waited <= 130
+    assert max(call.args[0] for call in pauses.await_args_list) == hf_mod.RETRY_DELAY_CAP_S
+
+
+@pytest.mark.asyncio
+async def test_deeplit_voice_stops_when_another_app_takes_the_session_over(monkeypatch: Any) -> None:
+    """Two apps with one key must not take the session from each other forever."""
+    from websockets.frames import Close
+
+    _deeplit_settings(monkeypatch)
+    handler = _plain_handler()
+    monkeypatch.setattr(handler, "_build_realtime_client", AsyncMock(return_value=MagicMock()))
+    monkeypatch.setattr(hf_mod.asyncio, "sleep", AsyncMock())
+
+    async def run_session() -> None:
+        raise hf_mod.ConnectionClosedError(Close(4000, "a newer session with this key took over"), None)
+
+    monkeypatch.setattr(handler, "_run_realtime_session", run_session)
+
+    with pytest.raises(RuntimeError, match="took over"):
+        await handler.start_up()
+
+
+@pytest.mark.asyncio
+async def test_hugging_face_does_not_retry_a_refused_connection(monkeypatch: Any) -> None:
+    """Only Deeplit voice, whose server restarts with deploys, retries a refused connection."""
+    handler = _plain_handler()
+    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "deployed")
+    monkeypatch.setattr(handler, "_build_realtime_client", AsyncMock(return_value=MagicMock()))
+
+    async def run_session() -> None:
+        raise ConnectionRefusedError("down")
+
+    monkeypatch.setattr(handler, "_run_realtime_session", run_session)
+
+    with pytest.raises(ConnectionRefusedError):
+        await handler.start_up()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(("stopping", "ended_by_server"), [(False, True), (True, False)])
 async def test_a_clean_end_of_the_event_stream_is_the_server_unless_the_app_is_stopping(
     monkeypatch: Any, stopping: bool, ended_by_server: bool
@@ -2536,7 +2657,8 @@ async def test_azure_interruption_cuts_the_reply_down_to_what_was_heard(monkeypa
 
     kwargs = handler.connection.conversation.item.truncate.await_args.kwargs
     assert (kwargs["item_id"], kwargs["content_index"]) == ("reply-item-9", 0)
-    assert 900 <= kwargs["audio_end_ms"] <= 1000
+    # 1 s heard, plus however long the test itself took to get here (a loaded machine can take a while).
+    assert 990 <= kwargs["audio_end_ms"] <= 1500
 
 
 @pytest.mark.asyncio

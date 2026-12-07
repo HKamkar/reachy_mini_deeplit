@@ -27,6 +27,7 @@ from reachy_mini_deeplit.config import (
     GESTURES_LEVELS,
     AZURE_CONNECTION_MODE,
     HF_REALTIME_WS_URL_ENV,
+    DEEPLIT_CONNECTION_MODE,
     HF_LOCAL_CONNECTION_MODE,
     HF_DEPLOYED_CONNECTION_MODE,
     config,
@@ -35,6 +36,7 @@ from reachy_mini_deeplit.config import (
     set_custom_profile,
     get_available_voices,
     get_hf_direct_ws_url,
+    has_services_settings,
     build_hf_direct_ws_url,
     has_hf_realtime_target,
     parse_hf_direct_target,
@@ -43,6 +45,7 @@ from reachy_mini_deeplit.config import (
     parse_azure_openai_endpoint,
     refresh_runtime_config_from_env,
 )
+from reachy_mini_deeplit.memory import active_memory_scope
 from reachy_mini_deeplit.prompts import get_session_voice, get_session_language, get_session_instructions
 from reachy_mini_deeplit.streaming import AdditionalOutputs, audio_to_float32
 from reachy_mini_deeplit.rfid_routes import RfidController, register_rfid_methods
@@ -496,8 +499,19 @@ class LocalStream:
         return await self._run_on_stream_loop(self.handler.refresh_instructions())
 
     async def _forget_live_conversation(self, scope: str, delete: Callable[[], None]) -> bool:
-        """Forget the live session's conversation and start it over (see memory.forget_conversation)."""
-        return await self._run_on_stream_loop(self.handler.forget_live_conversation(scope, delete))
+        """Forget the live session's conversation and start it over (see memory.forget_conversation).
+
+        When it is the conversation the panels show, they are cleared too: the history this run replays to a newly
+        opened page, and every open page (conversation.cleared).
+        """
+        restarted = await self._run_on_stream_loop(self.handler.forget_live_conversation(scope, delete))
+        if scope == self._history_personality or (
+            self._history_personality is None and scope == active_memory_scope()
+        ):
+            self._conversation_history.clear()
+            if self._rpc is not None:
+                self._rpc.broadcast_threadsafe("conversation.cleared", {"profile": scope})
+        return restarted
 
     def _set_memory_enabled(self, enabled: bool) -> None:
         """Turn long-term memory on or off, for this run and the next ones.
@@ -844,6 +858,15 @@ class LocalStream:
                         azure_api_key=azure_api_key,
                     )
                 )
+            elif hf_mode == DEEPLIT_CONNECTION_MODE:
+                # Deeplit voice uses the Deeplit services address and key, saved in their own section.
+                if not (has_services_settings() or (config.DEEPLIT_VOICE_WS_URL or "").strip()):
+                    raise JsonRpcError(
+                        "Deeplit voice needs the Deeplit services address and API key",
+                        reason="missing_services_config",
+                        code=-32602,
+                    )
+                self._save_settings(AppSettings(hf_connection_mode=DEEPLIT_CONNECTION_MODE))
             else:
                 raise JsonRpcError("invalid Hugging Face mode", reason="invalid_hf_mode", code=-32602)
 

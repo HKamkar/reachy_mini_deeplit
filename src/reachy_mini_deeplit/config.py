@@ -191,7 +191,40 @@ AZURE_VOICE_FOR_HF_VOICE: dict[str, str] = {
     "Eric": "echo",  # lively, slightly husky male
     "Uncle_Fu": "echo",  # seasoned male, low and mellow
 }
-CONNECTION_MODES = (HF_DEPLOYED_CONNECTION_MODE, HF_LOCAL_CONNECTION_MODE, AZURE_CONNECTION_MODE)
+# Deeplit voice: Deeplit's own speech-to-speech server (services/deeplit_voice), reached at the Deeplit services
+# address, path /v1/realtime, with the services key. DEEPLIT_VOICE_WS_URL points the app at another server (tests).
+DEEPLIT_CONNECTION_MODE = "deeplit"
+DEEPLIT_VOICE_WS_URL_ENV = "DEEPLIT_VOICE_WS_URL"
+DEEPLIT_VOICE_PATH = "/v1/realtime"
+# The voices of Azure OpenAI's tts model, which the Deeplit voice server speaks with.
+DEEPLIT_AVAILABLE_VOICES: list[str] = ["alloy", "echo", "fable", "nova", "onyx", "shimmer"]
+DEEPLIT_DEFAULT_VOICE = "nova"
+# The tts voice that stands in for each Hugging Face voice (and each Azure realtime voice), keeping its gender:
+# female nova (bright) and shimmer (soft), male echo (warm), onyx (deep) and fable (light), alloy neutral.
+DEEPLIT_VOICE_FOR_VOICE: dict[str, str] = {
+    "Serena": "shimmer",  # warm, gentle young female
+    "Vivian": "nova",  # bright, slightly edgy young female
+    "Ono_Anna": "nova",  # playful, light female
+    "Sohee": "shimmer",  # warm female, rich emotion
+    "Aiden": "echo",  # sunny American male
+    "Ryan": "onyx",  # dynamic male
+    "Dylan": "fable",  # youthful male
+    "Eric": "echo",  # lively, slightly husky male
+    "Uncle_Fu": "onyx",  # seasoned male, low and mellow
+    "marin": "shimmer",
+    "coral": "nova",
+    "sage": "shimmer",
+    "cedar": "echo",
+    "ash": "onyx",
+    "ballad": "fable",
+    "verse": "alloy",
+}
+CONNECTION_MODES = (
+    HF_DEPLOYED_CONNECTION_MODE,
+    HF_LOCAL_CONNECTION_MODE,
+    AZURE_CONNECTION_MODE,
+    DEEPLIT_CONNECTION_MODE,
+)
 
 
 @dataclass(frozen=True)
@@ -297,7 +330,7 @@ def normalize_hf_connection_mode(value: str | None) -> str | None:
 
     if candidate not in CONNECTION_MODES:
         logger.warning(
-            "Invalid %s=%r. Expected deployed, local or azure.",
+            "Invalid %s=%r. Expected deployed, local, azure or deeplit.",
             HF_REALTIME_CONNECTION_MODE_ENV,
             value,
         )
@@ -477,6 +510,7 @@ class Config:
     # Deliberately ignore HF_REALTIME_SESSION_URL from the environment; the app-managed proxy is HF_DEFAULTS.session_url.
     HF_REALTIME_SESSION_URL = HF_DEFAULTS.session_url
     HF_REALTIME_WS_URL = os.getenv(HF_REALTIME_WS_URL_ENV)
+    DEEPLIT_VOICE_WS_URL = os.getenv(DEEPLIT_VOICE_WS_URL_ENV)
     REALTIME_TRANSCRIPTION_LANGUAGE = normalize_transcription_language(os.getenv(REALTIME_TRANSCRIPTION_LANGUAGE_ENV))
     # Languages saved for one personality, keyed by canonical profile name; they win over the one above.
     PROFILE_LANGUAGES: dict[str, str] = {}
@@ -601,6 +635,7 @@ def refresh_runtime_config_from_env() -> None:
     # Deliberately ignore HF_REALTIME_SESSION_URL from the environment; the app-managed proxy is HF_DEFAULTS.session_url.
     config.HF_REALTIME_SESSION_URL = HF_DEFAULTS.session_url
     config.HF_REALTIME_WS_URL = os.getenv(HF_REALTIME_WS_URL_ENV)
+    config.DEEPLIT_VOICE_WS_URL = os.getenv(DEEPLIT_VOICE_WS_URL_ENV)
     config.REALTIME_TRANSCRIPTION_LANGUAGE = normalize_transcription_language(
         os.getenv(REALTIME_TRANSCRIPTION_LANGUAGE_ENV)
     )
@@ -702,27 +737,56 @@ def is_azure_connection() -> bool:
     return getattr(config, "HF_REALTIME_CONNECTION_MODE", None) == AZURE_CONNECTION_MODE
 
 
+def is_deeplit_voice_connection() -> bool:
+    """Return whether Deeplit's own speech-to-speech server is selected."""
+    return getattr(config, "HF_REALTIME_CONNECTION_MODE", None) == DEEPLIT_CONNECTION_MODE
+
+
+def get_deeplit_voice_ws_url() -> str | None:
+    """Return the Deeplit voice server's websocket address: the test override, else the services address."""
+    override = (getattr(config, "DEEPLIT_VOICE_WS_URL", None) or "").strip()
+    if override:
+        return override
+    base = (config.SERVICES_URL or "").strip().rstrip("/")
+    scheme, separator, rest = base.partition("://")
+    if not separator or not rest:
+        return None
+    websocket_scheme = {"https": "wss", "http": "ws"}.get(scheme.lower(), scheme.lower())
+    return f"{websocket_scheme}://{rest}{DEEPLIT_VOICE_PATH}"
+
+
 def get_available_voices() -> list[str]:
     """Return the voices the selected backend offers."""
+    if is_deeplit_voice_connection():
+        return list(DEEPLIT_AVAILABLE_VOICES)
     return list(AZURE_AVAILABLE_VOICES if is_azure_connection() else HF_AVAILABLE_VOICES)
 
 
 def get_default_voice() -> str:
     """Return the selected backend's default voice."""
+    if is_deeplit_voice_connection():
+        return DEEPLIT_DEFAULT_VOICE
     return AZURE_DEFAULT_VOICE if is_azure_connection() else HF_DEFAULTS.voice
 
 
 def backend_voice(voice: str) -> str:
-    """Return the voice to use on the selected backend: on Azure, a Hugging Face voice's OpenAI stand-in."""
-    if not is_azure_connection():
+    """Return the voice to use on the selected backend: on Azure or Deeplit voice, another voice's stand-in."""
+    if is_deeplit_voice_connection():
+        stand_ins = DEEPLIT_VOICE_FOR_VOICE
+    elif is_azure_connection():
+        stand_ins = AZURE_VOICE_FOR_HF_VOICE
+    else:
         return voice
-    by_lowercase = {name.lower(): stand_in for name, stand_in in AZURE_VOICE_FOR_HF_VOICE.items()}
+    by_lowercase = {name.lower(): stand_in for name, stand_in in stand_ins.items()}
     return by_lowercase.get(voice.strip().lower(), voice)
 
 
 def get_speech_languages() -> tuple[SpeechLanguage, ...]:
     """Return the conversation languages the selected backend offers."""
-    return AZURE_SPEECH_LANGUAGES if is_azure_connection() else HF_SPEECH_LANGUAGES
+    # Deeplit voice's models (gpt-transcribe, the chat model, tts) cover the same languages as Azure realtime.
+    if is_azure_connection() or is_deeplit_voice_connection():
+        return AZURE_SPEECH_LANGUAGES
+    return HF_SPEECH_LANGUAGES
 
 
 def get_hf_session_url() -> str | None:
@@ -751,10 +815,13 @@ def get_hf_connection_selection() -> HFConnectionSelection:
     direct_ws_url = get_hf_direct_ws_url()
     mode = normalize_hf_connection_mode(getattr(config, "HF_REALTIME_CONNECTION_MODE", None))
     if mode is None:
-        raise RuntimeError(f"{HF_REALTIME_CONNECTION_MODE_ENV} must be set to deployed, local or azure.")
+        raise RuntimeError(f"{HF_REALTIME_CONNECTION_MODE_ENV} must be set to deployed, local, azure or deeplit.")
 
     if mode == AZURE_CONNECTION_MODE:
         has_target = has_azure_openai_settings()
+    elif mode == DEEPLIT_CONNECTION_MODE:
+        override = (getattr(config, "DEEPLIT_VOICE_WS_URL", None) or "").strip()
+        has_target = bool(override) or has_services_settings()
     else:
         has_target = bool(direct_ws_url if mode == HF_LOCAL_CONNECTION_MODE else session_url)
 

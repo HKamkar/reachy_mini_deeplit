@@ -177,3 +177,58 @@ def test_hugging_face_modes_keep_their_own_voices(monkeypatch: pytest.MonkeyPatc
     """The stand-ins only apply on Azure."""
     monkeypatch.setattr(config.config, "HF_REALTIME_CONNECTION_MODE", "deployed")
     assert config.backend_voice("Serena") == "Serena"
+
+
+FEMALE_TTS_VOICES = {"nova", "shimmer"}
+
+
+def test_deeplit_voice_speaks_tts_voices_and_keeps_each_personalitys_gender(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Deeplit voice offers Azure tts's six voices; every Hugging Face voice maps to one of the same gender."""
+    monkeypatch.setattr(config.config, "HF_REALTIME_CONNECTION_MODE", "deeplit")
+    assert config.get_available_voices() == config.DEEPLIT_AVAILABLE_VOICES
+    assert config.get_default_voice() == "nova"
+    for hf_voice in config.HF_AVAILABLE_VOICES:
+        stand_in = config.backend_voice(hf_voice)
+        assert stand_in in config.DEEPLIT_AVAILABLE_VOICES, hf_voice
+        assert (stand_in in FEMALE_TTS_VOICES) == (hf_voice in FEMALE_HF_VOICES), hf_voice
+    for azure_voice in config.AZURE_AVAILABLE_VOICES:  # a voice picked on Azure realtime still works
+        assert config.backend_voice(azure_voice) in config.DEEPLIT_AVAILABLE_VOICES, azure_voice
+    assert config.backend_voice("Onyx") == "Onyx"  # a tts voice picked by the user is kept
+    assert "fa" in {language.code for language in config.get_speech_languages()}
+
+
+@pytest.mark.parametrize(
+    ("services_url", "expected"),
+    [
+        ("https://services.example.net", "wss://services.example.net/v1/realtime"),
+        ("https://services.example.net/", "wss://services.example.net/v1/realtime"),
+        ("http://127.0.0.1:8080", "ws://127.0.0.1:8080/v1/realtime"),
+        ("", None),
+        ("services.example.net", None),
+    ],
+)
+def test_deeplit_voice_lives_at_the_services_address(
+    monkeypatch: pytest.MonkeyPatch, services_url: str, expected: str | None
+) -> None:
+    """Deeplit voice is one more path on the Deeplit services address, over a secure websocket for https."""
+    monkeypatch.setattr(config.config, "SERVICES_URL", services_url)
+    monkeypatch.setattr(config.config, "DEEPLIT_VOICE_WS_URL", None)
+    assert config.get_deeplit_voice_ws_url() == expected
+
+
+def test_deeplit_voice_needs_the_services_settings_unless_a_test_server_is_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without the services address and key there is nothing to connect to, except a test server's own address."""
+    monkeypatch.setattr(config.config, "HF_REALTIME_CONNECTION_MODE", "deeplit")
+    monkeypatch.setattr(config.config, "SERVICES_URL", "https://services.example.net")
+    monkeypatch.setattr(config.config, "SERVICES_API_KEY", "services-secret")
+    monkeypatch.setattr(config.config, "DEEPLIT_VOICE_WS_URL", None)
+    assert config.get_hf_connection_selection().has_target is True
+
+    monkeypatch.setattr(config.config, "SERVICES_API_KEY", "")
+    assert config.get_hf_connection_selection().has_target is False
+
+    monkeypatch.setattr(config.config, "DEEPLIT_VOICE_WS_URL", "ws://127.0.0.1:8790/v1/realtime")
+    assert config.get_hf_connection_selection().has_target is True
+    assert config.get_deeplit_voice_ws_url() == "ws://127.0.0.1:8790/v1/realtime"

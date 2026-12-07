@@ -4,6 +4,7 @@ import time
 import uuid
 import base64
 import random
+import socket
 import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, Final, Tuple, Optional
@@ -31,7 +32,7 @@ from openai.types.realtime import (
     RealtimeConversationItemUserMessageParam,
     RealtimeConversationItemAssistantMessageParam,
 )
-from websockets.exceptions import ConnectionClosed, ConnectionClosedError
+from websockets.exceptions import ConnectionClosed, InvalidHandshake, ConnectionClosedError
 from openai.types.realtime.realtime_audio_formats_param import AudioPCM
 from openai.types.realtime.realtime_audio_input_turn_detection_param import ServerVad
 
@@ -47,7 +48,9 @@ from reachy_mini_deeplit.config import (
     get_hf_direct_ws_url,
     get_speech_languages,
     parse_hf_realtime_url,
+    get_deeplit_voice_ws_url,
     get_hf_connection_selection,
+    is_deeplit_voice_connection,
     parse_azure_openai_endpoint,
 )
 from reachy_mini_deeplit.memory import active_memory_scope
@@ -112,6 +115,13 @@ _RESPONSE_REJECTION_RETRY_DELAY: Final[float] = 0.5
 AUDIO_SEND_TIMEOUT_S: Final[float] = 5.0
 # A session that lived this long was healthy: its end, by a drop or by the server, starts the retry count afresh.
 SESSION_HEALTHY_S: Final[float] = 60.0
+# Waits between attempts to reopen a session double up to this.
+RETRY_DELAY_CAP_S: Final[float] = 15.0
+# Deeplit voice runs on Deeplit's own server, which restarts with every deploy: keep trying for about two minutes
+# (1 + 2 + 4 + 8 + 15 x 7 s), including while the server refuses connections.
+DEEPLIT_VOICE_MAX_ATTEMPTS: Final = 12
+# The Deeplit services relay closes a session with this when a newer one with the same key takes over.
+DEEPLIT_VOICE_REPLACED_CODE: Final = 4000
 # Azure OpenAI realtime only takes and sends 24 kHz PCM; the robot records and plays 16 kHz.
 AZURE_SAMPLE_RATE: Final = 24000
 # A summary request may take this long; a stalled side connection must not block later ones.
@@ -715,7 +725,12 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             # The OpenAI SDK type only includes 24 kHz PCM, but the HF
             # compatible server uses rate=None for native 16 kHz mode.
             audio_format: AudioPCM | HFNativeRateAudioPCM = _native_rate_audio_pcm()
-            audio_input["transcription"] = AudioTranscriptionParam(model="gpt-4o-transcribe", language=language)
+            if is_deeplit_voice_connection():
+                # The Deeplit voice server sets its expected languages itself (pipeline.yaml) and refuses
+                # a session that asks for another; the chosen language still reaches the instructions.
+                audio_input["transcription"] = AudioTranscriptionParam(model="gpt-4o-transcribe")
+            else:
+                audio_input["transcription"] = AudioTranscriptionParam(model="gpt-4o-transcribe", language=language)
         else:
             # No transcription model: the realtime model writes the user's words down itself (_request_user_text).
             audio_format = AudioPCM(type="audio/pcm", rate=AZURE_SAMPLE_RATE)
@@ -1411,13 +1426,24 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
         self._session_restart_requested = False
         max_attempts = 3
+        retried_errors: tuple[type[BaseException], ...] = (ConnectionClosedError,)
+        if is_deeplit_voice_connection():
+            max_attempts = DEEPLIT_VOICE_MAX_ATTEMPTS
+            # Also a server that is down or restarting: refused, unknown, or not answering the handshake.
+            retried_errors = (ConnectionClosedError, InvalidHandshake, ConnectionError, socket.gaierror, TimeoutError)
         attempt = 1
         while True:
             session_started_at = time.monotonic()
             self._session_ended_by_server = False
             try:
                 await self._run_realtime_session()
-            except ConnectionClosedError as e:
+            except retried_errors as e:
+                if isinstance(e, ConnectionClosedError) and e.rcvd is not None:
+                    if e.rcvd.code == DEEPLIT_VOICE_REPLACED_CODE:
+                        # Two apps with one key would otherwise take the session from each other forever.
+                        raise RuntimeError(
+                            "Another robot app opened a Deeplit voice session with this key and took over"
+                        ) from e
                 if time.monotonic() - session_started_at >= SESSION_HEALTHY_S:
                     attempt = 1  # drops hours apart on the robot's WiFi must not add up to giving up
                 if not self._session_restart_requested and not self._stopping:
@@ -1428,7 +1454,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                         raise
                     self.client = await self._build_realtime_client()
                     # exponential backoff with jitter
-                    delay = 2 ** (attempt - 1) + random.uniform(0, 0.5)
+                    delay = min(2 ** (attempt - 1), RETRY_DELAY_CAP_S) + random.uniform(0, 0.5)
                     attempt += 1
                     logger.info("Retrying in %.1f seconds...", delay)
                     await asyncio.sleep(delay)
@@ -1447,7 +1473,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                 elif attempt >= max_attempts:
                     raise RuntimeError("The realtime server keeps closing new sessions right away")
                 else:
-                    delay = 2 ** (attempt - 1) + random.uniform(0, 0.5)
+                    delay = min(2 ** (attempt - 1), RETRY_DELAY_CAP_S) + random.uniform(0, 0.5)
                     attempt += 1
                     await asyncio.sleep(delay)
                 logger.info("The realtime server ended the session; opening a new one")
@@ -2354,6 +2380,18 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             return AsyncOpenAI(api_key=api_key, base_url=base_url, websocket_base_url=websocket_base_url)
 
         self._realtime_model = None
+        if is_deeplit_voice_connection():
+            deeplit_url = get_deeplit_voice_ws_url()
+            if not deeplit_url:
+                raise RuntimeError("Deeplit voice needs the Deeplit services address and key in Settings")
+            client, connect_query = _build_openai_compatible_client_from_realtime_url(
+                deeplit_url,
+                (config.SERVICES_API_KEY or "").strip() or None,
+            )
+            self._realtime_connect_query = connect_query
+            logger.info("Using Deeplit voice at %s", deeplit_url)
+            return client
+
         configured_bearer_token = (config.HF_TOKEN or "").strip()
         connection_selection = get_hf_connection_selection()
         direct_realtime_url = get_hf_direct_ws_url()

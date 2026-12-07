@@ -24,6 +24,7 @@ const HF_CONNECTION_MODES = Object.freeze({
   DEPLOYED: "deployed",
   LOCAL: "local",
   AZURE: "azure",
+  DEEPLIT: "deeplit",
 });
 
 const AZURE_KEY_PLACEHOLDER = Object.freeze({
@@ -39,6 +40,8 @@ const HF_MODE_HINTS = Object.freeze({
   [HF_CONNECTION_MODES.LOCAL]: "Connects directly to the host and port below.",
   [HF_CONNECTION_MODES.AZURE]:
     "Uses your own Azure OpenAI realtime deployment. The key stays on the robot and is never shown again.",
+  [HF_CONNECTION_MODES.DEEPLIT]:
+    "Uses Deeplit's own voice server, at the Deeplit services address and key below.",
 });
 
 export async function mountSettingsView({ outlet, signal, navigate }) {
@@ -87,7 +90,8 @@ function buildConnectionSection({ onSaved } = {}) {
     { class: "settings-select", name: "hf_mode" },
     h("option", { value: HF_CONNECTION_MODES.DEPLOYED }, "Hosted"),
     h("option", { value: HF_CONNECTION_MODES.LOCAL }, "Local"),
-    h("option", { value: HF_CONNECTION_MODES.AZURE }, "Azure OpenAI")
+    h("option", { value: HF_CONNECTION_MODES.AZURE }, "Azure OpenAI"),
+    h("option", { value: HF_CONNECTION_MODES.DEEPLIT }, "Deeplit voice")
   );
   const hfHostInput = h("input", {
     type: "text",
