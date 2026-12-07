@@ -2018,9 +2018,9 @@ async def test_build_realtime_client_deeplit_voice_requires_the_services_address
         await _plain_handler()._build_realtime_client()
 
 
-@pytest.mark.parametrize("language", ["auto", "fa"])
+@pytest.mark.parametrize("language", ["auto", "fr"])
 def test_deeplit_voice_session_sends_no_language_and_a_tts_voice(monkeypatch: Any, language: str) -> None:
-    """The voice server sets its own expected languages and refuses another; the voice is a tts one."""
+    """The voice server's transcription finds the language itself; the voice is a tts one."""
     _deeplit_settings(monkeypatch)
     monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", language)
     monkeypatch.setattr(config, "PROFILE_LANGUAGES", {})

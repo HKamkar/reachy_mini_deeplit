@@ -199,11 +199,11 @@ The `azure` mode replaces the Hugging Face backend with a speech-to-speech model
 
 ### Deeplit voice
 
-The `deeplit` mode talks to Deeplit's own speech server: a [speech-to-speech](https://github.com/huggingface/speech-to-speech) pipeline with streamed transcription, a chat model and Azure AI Speech's native voices (Farsi sentences get a Farsi voice, English sentences an English one; the reply follows the language you spoke). It answers about 2 seconds after you stop talking and costs far less per hour than a realtime model. Personalities, tools, memory, gestures and motion work as in the other modes.
+The `deeplit` mode talks to Deeplit's own speech server: a [speech-to-speech](https://github.com/huggingface/speech-to-speech) pipeline with streamed transcription, a chat model (DeepSeek) and Azure AI Speech's multilingual voices (the reply follows the language you spoke). It answers about 2 seconds after you stop talking and costs far less per hour than a realtime model. Personalities, tools, memory, gestures and motion work as in the other modes.
 
 - **Set it up in the UI.** In **Settings → Connection**, choose **Deeplit voice**. It uses the Deeplit services address and API key (see [Telling voices apart](#telling-voices-apart)); the server has no login of its own and is reached only through that address (`/v1/realtime`).
 - **Or in the `.env`:** `HF_REALTIME_CONNECTION_MODE=deeplit` with `DEEPLIT_SERVICES_URL` and `DEEPLIT_SERVICES_API_KEY`.
-- **Languages.** The picker offers the same 30 languages as Azure, and the chosen one reaches the instructions, but the server is set up for Farsi and English: it transcribes those two and has a native voice for each. Another language needs the server's settings changed.
+- **Languages.** The same ten as the Hugging Face mode: English, French, Spanish, German, Italian, Portuguese, Russian, Chinese, Japanese and Korean. With `auto` the server finds the language you speak; a chosen language reaches the instructions. Farsi is offered only in the Azure mode.
 - **Restarts.** When the server is redeployed, the app keeps trying to reconnect for about two minutes.
 - **Moves without words.** The chat model sometimes makes a move (head turn, dance, emotion, look around) without a word. The app then asks it for a short reply once the move has started, at most once a turn; this works in every mode, though only this one needs it so far.
 - **Known gaps.** Questions about what the camera sees are not yet tested in this mode.

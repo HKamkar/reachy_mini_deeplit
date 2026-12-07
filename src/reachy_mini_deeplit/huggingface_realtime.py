@@ -727,8 +727,8 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             # compatible server uses rate=None for native 16 kHz mode.
             audio_format: AudioPCM | HFNativeRateAudioPCM = _native_rate_audio_pcm()
             if is_deeplit_voice_connection():
-                # The Deeplit voice server sets its expected languages itself (pipeline.yaml) and refuses
-                # a session that asks for another; the chosen language still reaches the instructions.
+                # The Deeplit voice server's transcription finds the language itself (pipeline.yaml); the
+                # chosen language still reaches the instructions.
                 audio_input["transcription"] = AudioTranscriptionParam(model="gpt-4o-transcribe")
             else:
                 audio_input["transcription"] = AudioTranscriptionParam(model="gpt-4o-transcribe", language=language)

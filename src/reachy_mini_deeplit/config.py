@@ -783,8 +783,8 @@ def backend_voice(voice: str) -> str:
 
 def get_speech_languages() -> tuple[SpeechLanguage, ...]:
     """Return the conversation languages the selected backend offers."""
-    # Deeplit voice's models (gpt-transcribe, the chat model, tts) cover the same languages as Azure realtime.
-    if is_azure_connection() or is_deeplit_voice_connection():
+    # Deeplit voice speaks Pollen's languages too (the owner's choice: Farsi needed too many fixes to its server).
+    if is_azure_connection():
         return AZURE_SPEECH_LANGUAGES
     return HF_SPEECH_LANGUAGES
 

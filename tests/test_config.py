@@ -194,7 +194,7 @@ def test_deeplit_voice_speaks_tts_voices_and_keeps_each_personalitys_gender(monk
     for azure_voice in config.AZURE_AVAILABLE_VOICES:  # a voice picked on Azure realtime still works
         assert config.backend_voice(azure_voice) in config.DEEPLIT_AVAILABLE_VOICES, azure_voice
     assert config.backend_voice("Onyx") == "Onyx"  # a tts voice picked by the user is kept
-    assert "fa" in {language.code for language in config.get_speech_languages()}
+    assert config.get_speech_languages() == config.HF_SPEECH_LANGUAGES
 
 
 @pytest.mark.parametrize(
