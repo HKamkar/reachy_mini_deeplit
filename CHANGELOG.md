@@ -7,6 +7,14 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.2.0 (2026-12-07)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- New connection mode Deeplit voice: Deeplit's own speech server with native Farsi and English voices, about 2 s from the end of your words to the robot's voice, at a fraction of a realtime model's cost; set it in Settings -> Connection with the Deeplit services address and key
+- The conversation panel has a Clear button: the active personality forgets the conversation (remembered facts stay)
+
+
 ## 1.1.2 (2026-12-06)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
