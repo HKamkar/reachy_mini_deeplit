@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-import reachy_mini_conversation_app.config as config_mod
-from reachy_mini_conversation_app.config import INSTANCE_PATH_ENV, resolve_instance_path
+import reachy_mini_deeplit.config as config_mod
+from reachy_mini_deeplit.config import INSTANCE_PATH_ENV, resolve_instance_path
 
 
 @pytest.fixture(autouse=True)

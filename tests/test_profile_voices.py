@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from reachy_mini_conversation_app.config import config
-from reachy_mini_conversation_app.prompts import get_session_voice
-from reachy_mini_conversation_app.personality import save_user_personality
-from reachy_mini_conversation_app.profile_store import read_profile_from_directory
-from reachy_mini_conversation_app.profile_voices import (
+from reachy_mini_deeplit.config import config
+from reachy_mini_deeplit.prompts import get_session_voice
+from reachy_mini_deeplit.personality import save_user_personality
+from reachy_mini_deeplit.profile_store import read_profile_from_directory
+from reachy_mini_deeplit.profile_voices import (
     read_profile_voice,
     get_profile_voices_path,
     read_profile_voice_override,

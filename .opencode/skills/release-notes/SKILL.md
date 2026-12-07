@@ -1,13 +1,13 @@
 ---
 name: release-notes
-description: Generate Reachy Mini conversation app (reachy_mini_conversation_app) release notes from cached PR JSON files. Use when asked to draft release notes from PR files.
+description: Generate Reachy Mini conversation app (reachy_mini_deeplit) release notes from cached PR JSON files. Use when asked to draft release notes from PR files.
 ---
 
 # Reachy Mini Conversation App Release Notes
 
 ## Overview
 
-Generate release notes for reachy_mini_conversation_app from cached PR JSON files. This skill reads PR metadata, categorizes entries, and produces a formatted markdown release notes document.
+Generate release notes for reachy_mini_deeplit from cached PR JSON files. This skill reads PR metadata, categorizes entries, and produces a formatted markdown release notes document.
 
 The app is the real-time voice app that lets people talk to a Reachy Mini robot. Robots install it from a Hugging Face Space, so readers are robot owners first and contributors second: lead with what someone talking to the robot will notice.
 

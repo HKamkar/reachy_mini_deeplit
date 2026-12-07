@@ -9,10 +9,10 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
 
-import reachy_mini_conversation_app.gestures as gestures_mod
-import reachy_mini_conversation_app.dance_emotion_moves as dance_emotion_moves_mod
-from reachy_mini_conversation_app.config import config
-from reachy_mini_conversation_app.gestures import GestureLibrary
+import reachy_mini_deeplit.gestures as gestures_mod
+import reachy_mini_deeplit.dance_emotion_moves as dance_emotion_moves_mod
+from reachy_mini_deeplit.config import config
+from reachy_mini_deeplit.gestures import GestureLibrary
 
 
 _DIMENSIONS = 64

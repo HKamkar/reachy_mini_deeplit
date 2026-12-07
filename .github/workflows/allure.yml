@@ -79,7 +79,7 @@ jobs:
       - name: Run tests (Allure results)
         id: tests
         continue-on-error: true
-        run: uv run --no-sync pytest --tb=short --alluredir=allure-results --cov=reachy_mini_conversation_app --cov-report=json:coverage.json --cov-report=html
+        run: uv run --no-sync pytest --tb=short --alluredir=allure-results --cov=reachy_mini_deeplit --cov-report=json:coverage.json --cov-report=html
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
         if: always()
@@ -98,7 +98,7 @@ jobs:
           mkdir -p history
           curl --fail --silent --show-error --location \
             --output history/history.jsonl \
-            https://pollen-robotics.github.io/reachy_mini_conversation_app/history/history.jsonl
+            https://pollen-robotics.github.io/reachy_mini_deeplit/history/history.jsonl
 
       # Allure Report 3 (the `allure` npm package + awesome plugin). Pure Node,
       # no Java needed. Produces the modern "awesome" UI and a root summary.json.

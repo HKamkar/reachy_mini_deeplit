@@ -2,10 +2,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from reachy_mini_conversation_app.tools import forget as forget_module
-from reachy_mini_conversation_app.memory import MemoryFact, ForgetMemoryResult
-from reachy_mini_conversation_app.tools.forget import Forget
-from reachy_mini_conversation_app.tools.core_tools import ToolDependencies
+from reachy_mini_deeplit.tools import forget as forget_module
+from reachy_mini_deeplit.memory import MemoryFact, ForgetMemoryResult
+from reachy_mini_deeplit.tools.forget import Forget
+from reachy_mini_deeplit.tools.core_tools import ToolDependencies
 
 
 def _deps() -> ToolDependencies:
