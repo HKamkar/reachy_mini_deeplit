@@ -389,6 +389,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         self._startup_greeting_sent = False
         self._in_flight_tool_calls: set[str] = set()
         self._tool_batch_needs_response = False
+        self._turn_silent_follow_up_sent = False
         self._local_vad: SileroVAD | None = None
         self._local_speech = False
         self._server_speech = False
@@ -826,6 +827,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         self._turn_first_audio_at = None
         self._in_flight_tool_calls.clear()
         self._tool_batch_needs_response = False
+        self._turn_silent_follow_up_sent = False
         if self.connection is None:
             return
         instructions = USER_TEXT_INSTRUCTIONS
@@ -1793,13 +1795,28 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                 and tool_result.get("status") == "writing"
             )
             tool = core_tools.get_tools().get(completed_tool.tool_name)
+            # Some chat models (DeepSeek behind Deeplit voice) make a move without a word: the robot then answers
+            # once the move has started, at most once a turn so a silent follow-up cannot start another.
+            silent_move = (
+                tool is not None
+                and tool.follow_up_if_silent
+                and self._turn_user_done_at is not None
+                and self._turn_first_audio_at is None
+                and not self._turn_silent_follow_up_sent
+            )
             # Always surface errors, skip the spoken follow-up for tools that opt out.
             if (
                 model_result_submitted
                 and not nfc_silent
-                and (completed_tool.error is not None or tool is None or tool.needs_response)
+                and (completed_tool.error is not None or tool is None or tool.needs_response or silent_move)
             ):
                 self._tool_batch_needs_response = True
+                if silent_move:
+                    self._turn_silent_follow_up_sent = True
+                    logger.info(
+                        "Tool '%s' ran without a word this turn: asking for a spoken follow-up",
+                        completed_tool.tool_name,
+                    )
 
             # Parallel tool calls in one turn: respond once every result is in, not per tool.
             if self._tool_batch_needs_response and not self._in_flight_tool_calls:
@@ -2050,6 +2067,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                         self._turn_first_audio_at = None
                         self._in_flight_tool_calls.clear()
                         self._tool_batch_needs_response = False
+                        self._turn_silent_follow_up_sent = False
 
                         await self._queue_user_turn(
                             item_id if isinstance(item_id, str) else None, transcript, started_at

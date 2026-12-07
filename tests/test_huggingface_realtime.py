@@ -21,7 +21,9 @@ from reachy_mini_deeplit.config import (
 )
 from reachy_mini_deeplit.streaming import AdditionalOutputs
 from reachy_mini_deeplit.profile_voices import write_profile_voice_override
+from reachy_mini_deeplit.tools.move_head import MoveHead
 from reachy_mini_deeplit.tools.core_tools import ToolDependencies
+from reachy_mini_deeplit.tools.go_to_sleep import GoToSleep
 from reachy_mini_deeplit.conversation_store import (
     FOLD_AT,
     KEEP_TURNS,
@@ -1090,6 +1092,32 @@ async def test_handle_tool_result_missing_result_reports_error() -> None:
 
     expected = json.dumps({"error": "No result returned from tool execution"})
     assert {"role": "assistant", "content": expected} in _messages(_drain(handler))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool_name", "robot_spoke", "follow_ups"),
+    [("move_head", False, 1), ("move_head", True, 0), ("go_to_sleep", False, 0)],
+)
+async def test_move_made_without_a_word_gets_one_spoken_follow_up(
+    monkeypatch: Any, tool_name: str, robot_spoke: bool, follow_ups: int
+) -> None:
+    """A move the model made without a word is answered once a turn; sleep stays silent, as do turns with words."""
+    monkeypatch.setattr(hf_mod.core_tools, "get_tools", lambda: {"move_head": MoveHead(), "go_to_sleep": GoToSleep()})
+    handler = _plain_handler()
+    handler.connection = _FakeConnection()
+    handler._response_done_event.set()
+    handler._turn_user_done_at = time.perf_counter()
+    handler._turn_first_audio_at = time.perf_counter() if robot_spoke else None
+
+    for call_id in ("c1", "c2"):
+        await handler._handle_tool_result(
+            ToolNotification(
+                id=call_id, tool_name=tool_name, is_idle_tool_call=False, status=ToolState.COMPLETED, result={"ok": 1}
+            )
+        )
+
+    assert handler._pending_responses.qsize() == follow_ups
 
 
 @pytest.mark.asyncio

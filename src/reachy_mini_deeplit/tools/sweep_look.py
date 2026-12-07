@@ -19,6 +19,7 @@ class SweepLook(Tool):
         "Sweep head from left to right while rotating the body, pausing at each extreme, then return to center"
     )
     needs_response = False
+    follow_up_if_silent = True
     parameters_schema = {
         "type": "object",
         "properties": {},

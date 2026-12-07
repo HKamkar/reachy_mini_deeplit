@@ -205,7 +205,8 @@ The `deeplit` mode talks to Deeplit's own speech server: a [speech-to-speech](ht
 - **Or in the `.env`:** `HF_REALTIME_CONNECTION_MODE=deeplit` with `DEEPLIT_SERVICES_URL` and `DEEPLIT_SERVICES_API_KEY`.
 - **Languages.** The picker offers the same 30 languages as Azure, and the chosen one reaches the instructions, but the server is set up for Farsi and English: it transcribes those two and has a native voice for each. Another language needs the server's settings changed.
 - **Restarts.** When the server is redeployed, the app keeps trying to reconnect for about two minutes.
-- **Known gaps.** The robot sometimes makes a move without saying anything, and questions about what the camera sees are not yet tested in this mode.
+- **Moves without words.** The chat model sometimes makes a move (head turn, dance, emotion, look around) without a word. The app then asks it for a short reply once the move has started, at most once a turn; this works in every mode, though only this one needs it so far.
+- **Known gaps.** Questions about what the camera sees are not yet tested in this mode.
 
 ### Telling voices apart
 

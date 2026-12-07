@@ -70,10 +70,12 @@ class Tool(abc.ABC):
 
     Tools may override:
       - needs_response: bool = True  # set False to skip the spoken follow-up after this tool runs
+      - follow_up_if_silent: bool = False  # with needs_response False: follow up if the robot said nothing this turn
     """
 
     _auto_register: ClassVar[bool] = True
     needs_response: ClassVar[bool] = True
+    follow_up_if_silent: ClassVar[bool] = False
 
     name: str
     description: str
