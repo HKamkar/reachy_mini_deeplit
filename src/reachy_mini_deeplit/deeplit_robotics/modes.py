@@ -204,7 +204,7 @@ def _check_deeplit_voice(_params: Mapping[str, object], _instance_path: str | Pa
     # Its address and key are the Deeplit services', saved in their own section.
     if deeplit_voice_ws_url() is None:
         raise JsonRpcError(
-            "Deeplit voice needs the Deeplit services address and API key",
+            "Deeplit Robotics voice needs the Deeplit Robotics services address and API key",
             reason="missing_services_config",
             code=-32602,
         )
