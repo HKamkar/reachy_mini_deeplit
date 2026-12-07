@@ -13,8 +13,8 @@ from collections.abc import Callable, Awaitable
 from reachy_mini.io.jsonrpc import JsonRpcError
 from reachy_mini.apps.jsonrpc_server import JsonRpcServer
 from reachy_mini_deeplit.config import config, speakers_active, has_services_settings
-from reachy_mini_deeplit.recognition import RecognitionError, services_client
 from reachy_mini_deeplit.settings_store import AppSettings, update_settings, apply_settings_to_runtime
+from reachy_mini_deeplit.deeplit_robotics.speakers import RecognitionError, services_client
 
 
 logger = logging.getLogger(__name__)

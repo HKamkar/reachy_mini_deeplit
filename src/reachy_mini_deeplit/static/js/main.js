@@ -13,9 +13,8 @@ import { mountHomeView } from "./views/home.js";
 import { mountTalkView } from "./views/talk.js";
 import { mountSettingsView } from "./views/settings.js";
 import { mountToolsView } from "./views/tools.js";
-import { mountMemoryView } from "./views/memory.js";
-import { mountSpeakersView } from "./views/speakers.js";
 import { mountAccessoryView } from "./views/accessory.js";
+import { deeplitRoboticsRoutes, installDeeplitRobotics } from "../deeplit_robotics/deeplit_robotics.js";
 
 const SETTINGS_RETURN_KEY = "settings-return-route";
 
@@ -23,7 +22,7 @@ const SETTINGS_RETURN_KEY = "settings-return-route";
 function readSettingsReturn() {
   try {
     const route = sessionStorage.getItem(SETTINGS_RETURN_KEY) || "";
-    return [ROUTES.TALK, ROUTES.PERSONALITIES, ROUTES.TOOLS, ROUTES.MEMORY, ROUTES.ACCESSORY].includes(
+    return [ROUTES.TALK, ROUTES.PERSONALITIES, ROUTES.TOOLS, ROUTES.ACCESSORY].includes(
       route.split("?")[0]
     )
       ? route
@@ -64,9 +63,8 @@ function boot() {
       [ROUTES.PERSONALITIES]: (ctx) => mountHomeView({ ...ctx, navigate: router.navigate }),
       [ROUTES.SETTINGS]: (ctx) => mountSettingsView({ ...ctx, navigate: router.navigate }),
       [ROUTES.TOOLS]: (ctx) => mountToolsView(ctx),
-      [ROUTES.MEMORY]: (ctx) => mountMemoryView(ctx),
-      [ROUTES.SPEAKERS]: (ctx) => mountSpeakersView(ctx),
       [ROUTES.ACCESSORY]: (ctx) => mountAccessoryView(ctx),
+      ...deeplitRoboticsRoutes,
     },
     { fallback: ROUTES.TALK, outlet, onRouteChange: syncHeaderForRoute }
   );
@@ -78,20 +76,6 @@ function boot() {
     tools.addEventListener("click", (event) => {
       event.preventDefault();
       router.navigate(ROUTES.TOOLS);
-    });
-  }
-  const memory = $('[data-action="open-memory"]');
-  if (memory) {
-    memory.addEventListener("click", (event) => {
-      event.preventDefault();
-      router.navigate(ROUTES.MEMORY);
-    });
-  }
-  const speakers = $('[data-action="open-speakers"]');
-  if (speakers) {
-    speakers.addEventListener("click", (event) => {
-      event.preventDefault();
-      router.navigate(ROUTES.SPEAKERS);
     });
   }
   const gear = $('[data-action="open-settings"]');
@@ -141,6 +125,7 @@ function boot() {
 
   mountPersonalityBadge(document);
   startAccessoryTracking();
+  installDeeplitRobotics();
 
   function syncHeaderForRoute(route = router.currentRoute() || ROUTES.TALK) {
     const routeName = route.split("?")[0];
@@ -149,18 +134,6 @@ function boot() {
       tools.classList.toggle("is-active", onTools);
       if (onTools) tools.setAttribute("aria-current", "page");
       else tools.removeAttribute("aria-current");
-    }
-    if (memory) {
-      const onMemory = routeName === ROUTES.MEMORY;
-      memory.classList.toggle("is-active", onMemory);
-      if (onMemory) memory.setAttribute("aria-current", "page");
-      else memory.removeAttribute("aria-current");
-    }
-    if (speakers) {
-      const onSpeakers = routeName === ROUTES.SPEAKERS;
-      speakers.classList.toggle("is-active", onSpeakers);
-      if (onSpeakers) speakers.setAttribute("aria-current", "page");
-      else speakers.removeAttribute("aria-current");
     }
     if (gear) {
       const onSettings = routeName === ROUTES.SETTINGS;

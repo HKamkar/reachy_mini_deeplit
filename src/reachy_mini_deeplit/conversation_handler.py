@@ -49,10 +49,7 @@ class ConversationHandler(AsyncStreamHandler, ABC):
     last_activity_time: float
     last_idle_behavior_time: float
     _activity_observer: Callable[[str], None] | None = None
-    # Called as (role, text, final), with a fourth argument, the speaker's name, when one is known.
-    _transcript_observer: Callable[..., None] | None = None
-    # Told the personality of each new session; answers whether the conversation panel needs its saved turns.
-    _session_observer: Callable[[str], bool] | None = None
+    _transcript_observer: Callable[[str, str, bool], None] | None = None
     _latency_observer: Callable[[dict[str, int | str | None]], None] | None = None
     _vad_observer: Callable[[VADStatus], None] | None = None
 
@@ -74,20 +71,6 @@ class ConversationHandler(AsyncStreamHandler, ABC):
         """Attach or detach an activity observer. Pass None to clear."""
         self._activity_observer = observer
 
-    def set_session_observer(self, observer: Callable[[str], bool] | None) -> None:
-        """Attach the observer told each new session's personality (the console, which owns the panel's history)."""
-        self._session_observer = observer
-
-    def _announce_session(self, personality: str) -> bool | None:
-        """Tell the observer a session opened for this personality; return whether to show its saved turns."""
-        if self._session_observer is None:
-            return None
-        try:
-            return bool(self._session_observer(personality))
-        except Exception:
-            logger.debug("session observer raised (ignored)", exc_info=True)
-            return None
-
     def set_transcript_observer(self, observer: Callable[[str, str, bool], None] | None) -> None:
         """Attach/detach a transcript observer, called (role, text, final)."""
         self._transcript_observer = observer
@@ -100,25 +83,12 @@ class ConversationHandler(AsyncStreamHandler, ABC):
         """Attach or detach an observer for local VAD diagnostics."""
         self._vad_observer = observer
 
-    def _emit_transcript(
-        self,
-        role: str,
-        text: str,
-        final: bool = True,
-        speaker: str | None = None,
-        speaker_reason: str | None = None,
-    ) -> None:
-        """Forward one transcript chunk to the observer, if attached.
-
-        ``speaker`` says which voice said a user turn, and ``speaker_reason`` why there is none.
-        """
+    def _emit_transcript(self, role: str, text: str, final: bool = True, **extra: str) -> None:
+        """Forward one transcript chunk to the observer, if attached."""
         observer = self._transcript_observer
         if observer is not None and text:
             try:
-                if speaker or speaker_reason:
-                    observer(role, text, final, speaker, speaker_reason)
-                else:
-                    observer(role, text, final)
+                observer(role, text, final, **extra)
             except Exception:
                 logger.debug("transcript observer raised (ignored)", exc_info=True)
 
@@ -134,10 +104,6 @@ class ConversationHandler(AsyncStreamHandler, ABC):
         """Record non-idle conversation activity for the idle timer."""
         self.last_activity_time = time.monotonic()
         logger.debug("last activity time updated to %s (%s)", self.last_activity_time, reason)
-        self._notify_activity(reason)
-
-    def _notify_activity(self, reason: str) -> None:
-        """Tell the page about activity without touching the idle timer."""
         if self._activity_observer is not None:
             try:
                 self._activity_observer(reason)
@@ -228,10 +194,6 @@ class ConversationHandler(AsyncStreamHandler, ABC):
 
     async def refresh_tools(self) -> bool:
         """Push the current tool list to a live session; return whether one was updated."""
-        return False
-
-    async def forget_live_conversation(self, scope: str, delete: Callable[[], None]) -> bool:
-        """Forget the live session's conversation if it is ``scope``'s; return False otherwise (caller deletes)."""
         return False
 
     @abstractmethod

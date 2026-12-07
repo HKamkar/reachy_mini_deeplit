@@ -45,7 +45,6 @@ from reachy_mini_deeplit.config import (
     parse_azure_openai_endpoint,
     refresh_runtime_config_from_env,
 )
-from reachy_mini_deeplit.memory import active_memory_scope
 from reachy_mini_deeplit.prompts import get_session_voice, get_session_language, get_session_instructions
 from reachy_mini_deeplit.streaming import AdditionalOutputs, audio_to_float32
 from reachy_mini_deeplit.rfid_routes import RfidController, register_rfid_methods
@@ -78,6 +77,7 @@ from reachy_mini_deeplit.conversation_handler import (
     AudioFrame,
     ConversationHandler,
 )
+from reachy_mini_deeplit.deeplit_robotics.panel import ConversationPanel
 
 
 try:
@@ -184,8 +184,7 @@ class LocalStream:
         # This run's final transcripts and latencies, replayed by conversation.history so a page
         # opened mid-conversation shows earlier turns. In memory only: gone when the app stops.
         self._conversation_history: deque[dict[str, object]] = deque(maxlen=CONVERSATION_HISTORY_LIMIT)
-        # The personality whose conversation the history (and the open panels) show.
-        self._history_personality: str | None = None
+        self._conversation_panel = ConversationPanel(self)
         # Seeded from the wall clock so a restarted app's events sort after those an open page has seen.
         self._conversation_seq = itertools.count(int(time.time() * 1000))
         # Per-role throttle timestamps for conversation.level (orb audio meter).
@@ -202,6 +201,7 @@ class LocalStream:
         self.handler._clear_queue = self.clear_audio_queue
         self._inject_rfid_into_handler()
         self._attach_observers_to_handler()
+        self._conversation_panel.attach(handler)
 
     def _inject_rfid_into_handler(self) -> None:
         """Hand the NFC reader to the active handler's tool dependencies."""
@@ -222,39 +222,15 @@ class LocalStream:
             latency_setter(self._dispatch_latency)
 
         self.handler.set_vad_observer(self._dispatch_vad)
-        session_setter = getattr(self.handler, "set_session_observer", None)
-        if callable(session_setter):
-            session_setter(self._on_session_opened)
-
-    def _on_session_opened(self, personality: str) -> bool:
-        """Start the conversation panel over when a session opens for another personality.
-
-        Return whether the session should show that personality's saved turns: yes when the panel was just
-        cleared (or is new), no on a reconnect of the personality it already shows.
-        """
-        if personality == self._history_personality:
-            return False
-        had_conversation = self._history_personality is not None
-        self._history_personality = personality
-        if had_conversation:
-            self._conversation_history.clear()
-            if self._rpc is not None:
-                self._rpc.broadcast_threadsafe("conversation.cleared", {"profile": personality})
-        return True
 
     def _dispatch_vad(self, status: VADStatus) -> None:
         if self._rpc is not None:
             self._rpc.broadcast_threadsafe("conversation.vad", dict(status))
 
-    def _dispatch_transcript(
-        self, role: str, text: str, final: bool, speaker: str | None = None, speaker_reason: str | None = None
-    ) -> None:
+    def _dispatch_transcript(self, role: str, text: str, final: bool, **extra: str) -> None:
         """Push a conversation.transcript notification, recording final ones in the history."""
         params: dict[str, object] = {"role": role, "text": text, "final": final}
-        if speaker:
-            params["speaker"] = speaker
-        if speaker_reason:
-            params["speaker_reason"] = speaker_reason
+        params.update(extra)
         if final:
             self._publish_conversation_event("conversation.transcript", params)
         elif self._rpc is not None:
@@ -298,7 +274,6 @@ class LocalStream:
     # Transcript text is delivered separately via the transcript observer.
     _REASON_TO_TURN = {
         "user_speech_started": "listening",
-        "user_speaking": "listening",
         "user_transcription_delta": "listening",
         "user_speech_stopped": "thinking",
         "user_transcription_completed": "thinking",
@@ -306,7 +281,6 @@ class LocalStream:
         "tool_call_received": "thinking",
         "tool_result_ready": "thinking",
         "assistant_audio_delta": "speaking",
-        "assistant_speaking": "speaking",
         "assistant_transcript_done": "ready",
     }
 
@@ -497,21 +471,6 @@ class LocalStream:
     async def _refresh_instructions(self) -> bool:
         """Push rebuilt instructions to the live session (see memory.clear)."""
         return await self._run_on_stream_loop(self.handler.refresh_instructions())
-
-    async def _forget_live_conversation(self, scope: str, delete: Callable[[], None]) -> bool:
-        """Forget the live session's conversation and start it over (see memory.forget_conversation).
-
-        When it is the conversation the panels show, they are cleared too: the history this run replays to a newly
-        opened page, and every open page (conversation.cleared).
-        """
-        restarted = await self._run_on_stream_loop(self.handler.forget_live_conversation(scope, delete))
-        if scope == self._history_personality or (
-            self._history_personality is None and scope == active_memory_scope()
-        ):
-            self._conversation_history.clear()
-            if self._rpc is not None:
-                self._rpc.broadcast_threadsafe("conversation.cleared", {"profile": scope})
-        return restarted
 
     def _set_memory_enabled(self, enabled: bool) -> None:
         """Turn long-term memory on or off, for this run and the next ones.
@@ -971,7 +930,7 @@ class LocalStream:
                 instance_path=self._instance_path,
                 set_enabled=self._set_memory_enabled,
                 refresh_instructions=self._refresh_instructions,
-                forget_live_conversation=self._forget_live_conversation,
+                forget_live_conversation=self._conversation_panel.forget,
             )
         except Exception:
             logger.exception("Failed to register memory methods; memory settings will be unavailable")

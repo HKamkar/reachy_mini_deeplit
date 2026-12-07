@@ -384,11 +384,6 @@ button {
   line-height: 1;
 }
 
-/* Azure OpenAI's languages carry no flag. */
-.language-picker__flag:empty {
-  display: none;
-}
-
 .language-picker__chevron {
   display: inline-flex;
   color: var(--text-muted);
@@ -478,9 +473,6 @@ button {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
-  /* Azure OpenAI offers 30 languages: scroll inside the menu instead of running off a phone screen. */
-  max-height: min(50vh, 360px);
-  overflow-y: auto;
 }
 
 .language-picker__option {
@@ -552,68 +544,6 @@ button {
   font-size: 0.86rem;
   font-weight: 600;
   text-decoration: none;
-}
-
-/* Memory view: one card per fact, actions wrapping under the text on a phone. */
-.memory-facts {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.memory-facts__empty {
-  color: var(--text-muted);
-}
-
-.memory-fact {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.memory-fact__text {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.memory-fact__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.memory-fact__date {
-  color: var(--text-muted);
-  font-size: 0.82rem;
-}
-
-.memory-fact__actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.memory-fact__move {
-  width: auto;
-  min-height: 36px;
-}
-
-.memory-actions {
-  flex-wrap: wrap;
-  margin-top: 16px;
-}
-
-/* .btn sets a display of its own, which would otherwise win over the hidden attribute. */
-.memory-actions [hidden] {
-  display: none;
 }
 
 .app-shell__icon-btn:hover {
@@ -1160,49 +1090,6 @@ button {
   display: none;
 }
 
-.talk-log__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-right: 8px;
-}
-
-.talk-log__clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-soft);
-  cursor: pointer;
-}
-
-.talk-log__clear:hover {
-  background: var(--bg-elev);
-  color: var(--text);
-}
-
-.talk-log__clear:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.talk-log__clear svg {
-  width: 18px;
-  height: 18px;
-}
-
-.talk-log__error {
-  margin: 0;
-  padding: 0 16px 8px;
-  color: var(--danger, #e5484d);
-  font-size: 0.85rem;
-}
-
 .talk-log__title {
   margin: 0;
   padding: 12px 16px;
@@ -1248,21 +1135,6 @@ button {
   align-self: flex-end;
   background: var(--accent-soft);
   color: var(--text);
-}
-
-.talk-log__speaker {
-  display: block;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--text-muted);
-  margin-bottom: 0.15rem;
-}
-
-.talk-log__speaker--unknown {
-  font-weight: 400;
-  font-style: italic;
-  opacity: 0.7;
 }
 
 .talk-log__row--user.is-partial {
@@ -1319,7 +1191,6 @@ button {
 
 .view--settings,
 .view--tools,
-.view--memory,
 .view--accessory {
   display: flex;
   flex-direction: column;
@@ -1328,7 +1199,6 @@ button {
 
 .view--settings > .view-header,
 .view--tools > .view-header,
-.view--memory > .view-header,
 .view--accessory > .view-header {
   margin-bottom: 0;
 }
@@ -1773,19 +1643,6 @@ button {
 
   .settings-toolset-actions .btn {
     width: 100%;
-  }
-}
-
-/* Three labelled header buttons (Tools, Memory, Speakers) do not fit a narrow panel, such as the one Reachy
-   Mini Control shows the app in: there they become icons, like the conversation and settings buttons. */
-@media (max-width: 640px) {
-  .app-shell__tools {
-    width: 38px;
-    padding: 0;
-  }
-
-  .app-shell__tools > span {
-    display: none;
   }
 }
 
@@ -2325,23 +2182,4 @@ button {
   margin: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   overflow-wrap: anywhere;
-}
-
-/* Speakers view: the last turns' results. */
-.speakers-recent {
-  overflow-x: auto;
-}
-
-.speakers-recent__table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.85rem;
-}
-
-.speakers-recent__table th,
-.speakers-recent__table td {
-  text-align: left;
-  padding: 0.3rem 0.5rem;
-  border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.2));
-  white-space: nowrap;
 }

@@ -123,8 +123,6 @@ def run(
     from reachy_mini_deeplit.moves import MovementManager
     from reachy_mini_deeplit.config import (
         APP_VERSION,
-        AZURE_CONNECTION_MODE,
-        DEEPLIT_CONNECTION_MODE,
         HF_LOCAL_CONNECTION_MODE,
         config,
         set_instance_path,
@@ -208,19 +206,16 @@ def run(
 
     def build_handler() -> ConversationHandler:
         """Build a Hugging Face realtime handler for the current runtime config."""
-        from reachy_mini_deeplit.huggingface_realtime import HuggingFaceRealtimeHandler
+        from reachy_mini_deeplit.deeplit_robotics import handler_class
 
         hf_connection_selection = get_hf_connection_selection()
-        if hf_connection_selection.mode == AZURE_CONNECTION_MODE:
-            transport_label = "Azure OpenAI realtime"
-        elif hf_connection_selection.mode == DEEPLIT_CONNECTION_MODE:
-            transport_label = "Deeplit voice"
-        elif hf_connection_selection.mode == HF_LOCAL_CONNECTION_MODE and hf_connection_selection.has_target:
-            transport_label = "Hugging Face direct websocket"
-        else:
-            transport_label = "Hugging Face session proxy"
+        transport_label = (
+            "Hugging Face direct websocket"
+            if hf_connection_selection.mode == HF_LOCAL_CONNECTION_MODE and hf_connection_selection.has_target
+            else "Hugging Face session proxy"
+        )
         logger.info("Using Hugging Face realtime handler (%s)", transport_label)
-        return HuggingFaceRealtimeHandler(deps, instance_path=instance_path)
+        return handler_class()(deps, instance_path=instance_path)
 
     # An accessory already on the head at launch names the personality to start as,
     # read before the first handler is built so it is not applied as a change later.

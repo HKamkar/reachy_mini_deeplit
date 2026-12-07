@@ -232,7 +232,6 @@ class PlayEmotion(Tool):
     name = "play_emotion"
     description = "Play a robot emotion matching a requested emotional intent."
     needs_response = False
-    follow_up_if_silent = True
     parameters_schema = {
         "type": "object",
         "properties": {

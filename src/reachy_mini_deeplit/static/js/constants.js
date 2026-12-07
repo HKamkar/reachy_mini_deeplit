@@ -43,8 +43,6 @@ export const ROUTES = Object.freeze({
   PERSONALITIES: "#/personalities",
   SETTINGS: "#/settings",
   TOOLS: "#/tools",
-  MEMORY: "#/memory",
-  SPEAKERS: "#/speakers",
   ACCESSORY: "#/accessory",
 });
 

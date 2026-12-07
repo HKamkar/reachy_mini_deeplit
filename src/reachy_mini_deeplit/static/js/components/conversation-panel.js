@@ -3,8 +3,7 @@
  * of this run, so a page opened mid-conversation still shows earlier turns.
  * Timings show only when Settings turns them on (saved in this browser). */
 
-import { describeError, forgetConversation, getConversationHistory, subscribe, untilReady } from "../api.js";
-import { confirmDialog } from "./confirm-dialog.js";
+import { getConversationHistory, subscribe, untilReady } from "../api.js";
 import { SHOW_LATENCIES_KEY } from "../constants.js";
 import { h } from "../ui.js";
 
@@ -40,49 +39,12 @@ export function createConversationPanel({ toggle, signal }) {
     role: "log",
     "data-empty": "The conversation will show up here.",
   });
-  const clearButton = h(
-    "button",
-    {
-      type: "button",
-      class: "talk-log__clear",
-      title: "Clear the conversation",
-      "aria-label": "Clear the conversation",
-      html:
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
-        'stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
-    }
-  );
-  const clearError = h("p", { class: "talk-log__error", role: "status", hidden: true });
   const root = h(
     "aside",
     { id: "talk-log", class: "talk-log", "aria-label": "Conversation" },
-    h("div", { class: "talk-log__head" }, h("h2", { class: "talk-log__title" }, "Conversation"), clearButton),
-    clearError,
+    h("h2", { class: "talk-log__title" }, "Conversation"),
     list
   );
-  clearButton.addEventListener("click", async () => {
-    const confirmed = await confirmDialog({
-      title: "Clear the conversation?",
-      message:
-        "The current personality forgets this conversation: its saved turns and their summary are deleted and the " +
-        "conversation starts over. Facts it remembers stay (Memory page).",
-      confirmLabel: "Clear",
-      danger: true,
-      signal,
-    });
-    if (!confirmed) return;
-    clearButton.disabled = true;
-    clearError.hidden = true;
-    try {
-      // The app clears every open panel (conversation.cleared) once the conversation is gone.
-      await forgetConversation();
-    } catch (error) {
-      clearError.textContent = `Could not clear: ${describeError(error)}`;
-      clearError.hidden = false;
-    } finally {
-      clearButton.disabled = false;
-    }
-  });
   const onToggle = () => setOpen(root.hidden);
   toggle.addEventListener("click", onToggle);
   toggle.hidden = false;
@@ -91,7 +53,7 @@ export function createConversationPanel({ toggle, signal }) {
   const renderers = {
     "conversation.transcript": onTranscript,
     "conversation.latency": onLatency,
-    // Another personality took over: its own conversation follows.
+    // Forgotten, or another personality took over: its own conversation follows.
     "conversation.cleared": onCleared,
   };
   const unsubscribers = Object.entries(renderers).map(([method, render]) =>
@@ -141,29 +103,22 @@ export function createConversationPanel({ toggle, signal }) {
     list.replaceChildren();
   }
 
-  function speakerLabel(speaker, reason) {
-    if (speaker) return h("span", { class: "talk-log__speaker", dir: "auto" }, speaker);
-    if (reason) return h("span", { class: "talk-log__speaker talk-log__speaker--unknown" }, `? ${reason}`);
-    return "";
-  }
-
   function onTranscript({ role, text, final, speaker, speaker_reason: reason }) {
     if (!text || (role !== "user" && role !== "assistant")) return;
+    const label =
+      speaker || reason
+        ? h("span", { class: ["talk-log__speaker", !speaker && "talk-log__speaker--unknown"] }, speaker || `? ${reason}`)
+        : "";
     keepScrolledDown(() => {
       if (role === "user" && partialRow) {
-        partialRow.replaceChildren(speakerLabel(speaker, reason), text);
+        partialRow.replaceChildren(label, text);
         partialRow.classList.toggle("is-partial", !final);
         if (final) partialRow = null;
         return;
       }
       // A user partial still open when the robot answers never got a final transcript.
       if (role === "assistant") partialRow = null;
-      const row = h(
-        "li",
-        { class: ["talk-log__row", `talk-log__row--${role}`, !final && "is-partial"], dir: "auto" },
-        speakerLabel(speaker, reason),
-        text
-      );
+      const row = h("li", { class: ["talk-log__row", `talk-log__row--${role}`, !final && "is-partial"] }, label, text);
       if (role === "user" && !final) partialRow = row;
       list.append(row);
     });

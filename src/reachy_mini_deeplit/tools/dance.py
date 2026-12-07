@@ -40,7 +40,6 @@ class Dance(Tool):
     name = "dance"
     description = "Play a named or random dance move once (or repeat). Non-blocking."
     needs_response = False
-    follow_up_if_silent = True
     parameters_schema = {
         "type": "object",
         "properties": {

@@ -1,26 +1,23 @@
-/** Memory view: what each personality remembers, the household's shared facts, and saved conversations. */
+/** Memory page: what each personality remembers, the household's shared facts, and saved conversations. */
 
+import { describeError } from "../js/api.js";
+import { h, prettifyProfileName } from "../js/ui.js";
+import { confirmDialog } from "../js/components/confirm-dialog.js";
 import {
   clearMemoryFacts,
-  describeError,
   forgetConversation,
   forgetMemoryFact,
   getMemoryOverview,
   listMemoryFacts,
   moveMemoryFact,
-} from "../api.js";
-import { ROUTES } from "../constants.js";
-import { h, prettifyProfileName } from "../ui.js";
-import { confirmDialog } from "../components/confirm-dialog.js";
+} from "./api.js";
+import { ROUTES } from "./constants.js";
+import { confirmForgetConversation, plural, setStatus } from "./ui.js";
 
 const HOUSEHOLD = "household";
 
 function scopeLabel(scope) {
   return scope === HOUSEHOLD ? "Household" : prettifyProfileName(scope);
-}
-
-function factCount(count) {
-  return `${count} fact${count === 1 ? "" : "s"}`;
 }
 
 function formatDate(ms) {
@@ -36,7 +33,7 @@ export async function mountMemoryView({ outlet, signal, searchParams, replaceRou
 
   const scopeSelect = h("select", { class: "settings-select", name: "memory_scope", "aria-label": "Whose memory" });
   const notice = h("p", { class: "settings-hint", hidden: true });
-  const summaryLine = h("p", { class: "settings-hint memory-summary" });
+  const summaryLine = h("p", { class: "settings-hint" });
   const factsList = h("ul", { class: "memory-facts", "aria-live": "polite" });
   const status = h("p", { class: "settings-status", role: "status", "aria-live": "polite" });
   const clearFactsButton = h("button", { type: "button", class: "btn btn--secondary" }, "Clear facts");
@@ -58,25 +55,28 @@ export async function mountMemoryView({ outlet, signal, searchParams, replaceRou
     h(
       "section",
       { class: "settings-section" },
-      h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "Whose memory"), scopeSelect),
-      notice,
-      summaryLine
+      h(
+        "div",
+        { class: "settings-form" },
+        h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "Whose memory"), scopeSelect),
+        notice,
+        summaryLine
+      )
     ),
     h(
       "section",
       { class: "settings-section" },
       h("h2", { class: "settings-section-title" }, "Facts"),
-      factsList,
-      h("div", { class: "settings-actions memory-actions" }, clearFactsButton, forgetConversationButton),
-      status
+      h(
+        "div",
+        { class: "settings-form" },
+        factsList,
+        h("div", { class: "settings-actions memory-actions" }, clearFactsButton, forgetConversationButton),
+        status
+      )
     )
   );
   outlet.replaceChildren(view);
-
-  function say(message, isError = false) {
-    status.textContent = message;
-    status.classList.toggle("is-error", isError);
-  }
 
   function personalityInfo(name) {
     return overview?.personalities.find((entry) => entry.name === name) || null;
@@ -84,12 +84,12 @@ export async function mountMemoryView({ outlet, signal, searchParams, replaceRou
 
   function renderScopes() {
     const options = [
-      h("option", { value: HOUSEHOLD }, `Household (${factCount(overview.household.facts)})`),
+      h("option", { value: HOUSEHOLD }, `Household (${plural(overview.household.facts, "fact")})`),
       ...overview.personalities.map((entry) =>
         h(
           "option",
           { value: entry.name },
-          `${scopeLabel(entry.name)}${entry.active ? ", talking now" : ""} (${factCount(entry.facts)})`
+          `${scopeLabel(entry.name)}${entry.active ? ", talking now" : ""} (${plural(entry.facts, "fact")})`
         )
       ),
     ];
@@ -109,7 +109,7 @@ export async function mountMemoryView({ outlet, signal, searchParams, replaceRou
     }
     const info = personalityInfo(scope);
     const turns = info?.turns || 0;
-    const parts = [`${turns} recent turn${turns === 1 ? "" : "s"} saved word for word`];
+    const parts = [`${plural(turns, "recent turn")} saved word for word`];
     parts.push(info?.has_summary ? "older conversation kept as a summary" : "no summary yet");
     summaryLine.textContent = `Conversation: ${parts.join(", ")}.`;
     forgetConversationButton.hidden = false;
@@ -126,9 +126,7 @@ export async function mountMemoryView({ outlet, signal, searchParams, replaceRou
     const factScope = scope;
     clearFactsButton.disabled = facts.length === 0;
     if (!facts.length) {
-      factsList.replaceChildren(
-        h("li", { class: "memory-facts__empty" }, `${scopeLabel(scope)} has no saved facts yet.`)
-      );
+      factsList.replaceChildren(h("li", { class: "settings-hint" }, `${scopeLabel(scope)} has no saved facts yet.`));
       return;
     }
     factsList.replaceChildren(
@@ -145,7 +143,7 @@ export async function mountMemoryView({ outlet, signal, searchParams, replaceRou
         });
         const removeButton = h(
           "button",
-          { type: "button", class: "btn btn--ghost memory-fact__remove", "aria-label": `Remove "${fact.text}"` },
+          { type: "button", class: "btn btn--ghost", "aria-label": `Remove "${fact.text}"` },
           "Remove"
         );
         removeButton.addEventListener("click", () =>
@@ -161,7 +159,7 @@ export async function mountMemoryView({ outlet, signal, searchParams, replaceRou
           h(
             "div",
             { class: "memory-fact__row" },
-            h("span", { class: "memory-fact__date" }, `Saved ${formatDate(fact.createdAt)}`),
+            h("span", { class: "settings-hint" }, `Saved ${formatDate(fact.createdAt)}`),
             h("div", { class: "memory-fact__actions" }, moveSelect, removeButton)
           )
         );
@@ -190,9 +188,9 @@ export async function mountMemoryView({ outlet, signal, searchParams, replaceRou
     try {
       const result = await action();
       await refresh();
-      say(typeof describeDone === "function" ? describeDone(result) : describeDone);
+      setStatus(status, typeof describeDone === "function" ? describeDone(result) : describeDone);
     } catch (error) {
-      say(`Failed: ${describeError(error)}`, true);
+      setStatus(status, `Failed: ${describeError(error)}`, true);
       await refresh().catch(() => {});
     } finally {
       busy = false;
@@ -203,8 +201,8 @@ export async function mountMemoryView({ outlet, signal, searchParams, replaceRou
   scopeSelect.addEventListener("change", () => {
     scope = scopeSelect.value;
     replaceRoute(`${ROUTES.MEMORY}?${new URLSearchParams({ scope })}`);
-    say("");
-    refresh().catch((error) => say(`Could not load memory: ${describeError(error)}`, true));
+    setStatus(status, "");
+    refresh().catch((error) => setStatus(status, `Could not load memory: ${describeError(error)}`, true));
   });
 
   clearFactsButton.addEventListener("click", async () => {
@@ -222,19 +220,14 @@ export async function mountMemoryView({ outlet, signal, searchParams, replaceRou
   });
 
   forgetConversationButton.addEventListener("click", async () => {
-    const confirmed = await confirmDialog({
-      title: `Forget ${scopeLabel(scope)}'s conversation?`,
-      message: "Its saved turns and summary are deleted. Facts are kept. A conversation in progress starts over.",
-      confirmLabel: "Forget conversation",
-      danger: true,
-      signal,
-    });
-    if (confirmed) run(() => forgetConversation(scope), "Conversation forgotten.");
+    if (await confirmForgetConversation({ name: scopeLabel(scope), signal })) {
+      run(() => forgetConversation(scope), "Conversation forgotten.");
+    }
   });
 
   try {
     await refresh();
   } catch (error) {
-    say(`Could not load memory: ${describeError(error)}`, true);
+    setStatus(status, `Could not load memory: ${describeError(error)}`, true);
   }
 }

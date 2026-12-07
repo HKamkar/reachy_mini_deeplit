@@ -24,7 +24,7 @@ export function createLanguagePicker({ root, signal, onStatus }) {
   let busy = false;
 
   const flagEl = h("span", { class: "language-picker__flag", "aria-hidden": "true" });
-  const nameEl = h("span", { class: "language-picker__name", dir: "auto" });
+  const nameEl = h("span", { class: "language-picker__name" });
   const trigger = h(
     "button",
     {
@@ -131,7 +131,7 @@ export function createLanguagePicker({ root, signal, onStatus }) {
             onClick: () => choose(choice.code),
           },
           h("span", { class: "language-picker__flag", "aria-hidden": "true" }, choice.flag),
-          h("span", { lang: choice === AUTO_CHOICE ? null : choice.code, dir: "auto" }, choice.native_name)
+          h("span", { lang: choice === AUTO_CHOICE ? null : choice.code }, choice.native_name)
         )
       )
     );

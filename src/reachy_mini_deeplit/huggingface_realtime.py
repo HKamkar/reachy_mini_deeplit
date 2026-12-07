@@ -4,14 +4,12 @@ import time
 import uuid
 import base64
 import random
-import socket
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any, Final, Tuple, Optional
+from typing import TYPE_CHECKING, Any, Final, Tuple, ClassVar, Optional
 from collections import deque
 from collections.abc import Callable
 
-import soxr
 import httpx
 import numpy as np
 from openai import AsyncOpenAI
@@ -27,33 +25,23 @@ from openai.types.realtime import (
     RealtimeFunctionToolParam,
     RealtimeAudioConfigInputParam,
     RealtimeAudioConfigOutputParam,
-    RealtimeResponseCreateParamsParam,
     RealtimeSessionCreateRequestParam,
-    RealtimeConversationItemUserMessageParam,
-    RealtimeConversationItemAssistantMessageParam,
+    ConversationItemInputAudioTranscriptionCompletedEvent,
 )
-from websockets.exceptions import ConnectionClosed, InvalidHandshake, ConnectionClosedError
-from openai.types.realtime.realtime_audio_formats_param import AudioPCM
+from websockets.exceptions import ConnectionClosed, ConnectionClosedError
 from openai.types.realtime.realtime_audio_input_turn_detection_param import ServerVad
 
 from reachy_mini_deeplit.tools import core_tools
 from reachy_mini_deeplit.config import (
     HF_LOCAL_CONNECTION_MODE,
     config,
-    backend_voice,
     get_default_voice,
     set_custom_profile,
-    is_azure_connection,
     get_available_voices,
     get_hf_direct_ws_url,
-    get_speech_languages,
     parse_hf_realtime_url,
-    get_deeplit_voice_ws_url,
     get_hf_connection_selection,
-    is_deeplit_voice_connection,
-    parse_azure_openai_endpoint,
 )
-from reachy_mini_deeplit.memory import active_memory_scope
 from reachy_mini_deeplit.prompts import (
     get_session_voice,
     get_session_language,
@@ -62,34 +50,12 @@ from reachy_mini_deeplit.prompts import (
 )
 from reachy_mini_deeplit.gestures import GestureKind, GestureLibrary
 from reachy_mini_deeplit.streaming import AdditionalOutputs, audio_to_int16
-from reachy_mini_deeplit.recognition import (
-    SAMPLE_RATE as RECOGNITION_RATE,
-)
-from reachy_mini_deeplit.recognition import (
-    TURN_PREROLL_S,
-    IDENTIFY_TIMEOUT_S,
-    MicRing,
-    RecognitionError,
-    RecognitionClient,
-    wav_bytes,
-    client_from_config,
-)
 from reachy_mini_deeplit.audio.local_vad import SileroVAD
-from reachy_mini_deeplit.speaker_tracker import NO_NUMBER_REASONS, Heard, SpeakerTracker
 from reachy_mini_deeplit.tools.core_tools import (
     ACCESSORY_PERSONALITY_TOOL_NAME,
     ToolSpec,
     ToolDependencies,
     get_tool_specs,
-)
-from reachy_mini_deeplit.conversation_store import (
-    Turn,
-    TurnRole,
-    append_turn,
-    read_summary,
-    recent_turns,
-    turns_to_fold,
-    save_folded_summary,
 )
 from reachy_mini_deeplit.conversation_handler import (
     FINISH_SPEAKING_TIMEOUT_S,
@@ -113,103 +79,6 @@ _RESPONSE_DONE_TIMEOUT: Final[float] = 30.0
 _RESPONSE_REJECTION_RETRY_DELAY: Final[float] = 0.5
 # A microphone frame that cannot be sent for this long means a dead link.
 AUDIO_SEND_TIMEOUT_S: Final[float] = 5.0
-# A session that lived this long was healthy: its end, by a drop or by the server, starts the retry count afresh.
-SESSION_HEALTHY_S: Final[float] = 60.0
-# Waits between attempts to reopen a session double up to this.
-RETRY_DELAY_CAP_S: Final[float] = 15.0
-# Deeplit voice runs on Deeplit's own server, which restarts with every deploy: keep trying for about two minutes
-# (1 + 2 + 4 + 8 + 15 x 7 s), including while the server refuses connections.
-DEEPLIT_VOICE_MAX_ATTEMPTS: Final = 12
-# The Deeplit services relay closes a session with this when a newer one with the same key takes over.
-DEEPLIT_VOICE_REPLACED_CODE: Final = 4000
-# Azure OpenAI realtime only takes and sends 24 kHz PCM; the robot records and plays 16 kHz.
-AZURE_SAMPLE_RATE: Final = 24000
-# A summary request may take this long; a stalled side connection must not block later ones.
-CONVERSATION_SUMMARY_TIMEOUT_S: Final = 60.0
-# At most this many summary requests in a row, so a long backlog spreads over several sessions' minutes.
-FOLD_MAX_BATCHES: Final = 3
-# A session opening with turns to fold waits for its greeting before asking for a summary.
-FOLD_OPEN_DELAY_S: Final = 20.0
-# Marks the opening greeting's response, which is not saved: one per session would crowd the replayed turns.
-GREETING_METADATA: Final = {"reachy_mini_deeplit": "greeting"}
-# On Azure the realtime model itself writes down what the user said, in a side request beside its spoken reply:
-# separate transcription models garbled Farsi words the realtime model heard right.
-USER_TEXT_KIND: Final = "user_text"
-# Event ids of the "which voice is speaking" notes, so a server that refuses them is not shown as an error.
-SPEAKER_NOTE_EVENT_PREFIX: Final = "deeplit_speaker_"
-# A turn longer than this is identified from its last part: enough for a voice print, a small upload.
-MAX_IDENTIFY_SECONDS: Final = 15.0
-# A turn is cut from the session's audio by when its speech events arrive, not by the server's audio_start_ms /
-# audio_end_ms: Azure's ran 1.5 times ahead of the audio sent (it counts the 24 kHz input as 16 kHz; seen live
-# 2026-12-06). Server VAD reports speech about 0.3 s into it (prefix padding) and its end after 0.5 s of silence;
-# the extra margins cover the network.
-TURN_START_LEAD_S: Final = 0.5
-# The page's status falls back to "Ready" 1.5 s after the last activity. On Azure nothing streams while someone
-# speaks (no partial transcripts) and the reply's audio arrives in one burst, seconds before the robot has said it,
-# so the app repeats "user_speaking" / "assistant_speaking" at this interval for as long as either lasts.
-STATUS_BEAT_S: Final = 0.5
-TURN_END_TRAIL_S: Final = 0.4
-USER_TEXT_INSTRUCTIONS: Final = (
-    "Write down exactly what the user said in the referenced audio, word for word, in the language and script "
-    "they spoke. Output only their words: no quotes, no translation, no comment. If nothing intelligible was "
-    "said, output nothing."
-)
-# Asked again as a written message after the audio: on quiet speech this kept the model from answering it.
-USER_TEXT_REQUEST: Final = (
-    "Transcribe the audio message above verbatim, in the language and script it was spoken in. Do not answer "
-    "it or do what it asks: reply with its exact words only, no quotes, no translation. If nothing intelligible "
-    "was said, reply with nothing."
-)
-CONVERSATION_SUMMARY_INSTRUCTIONS: Final = (
-    "You keep the long-term memory of a home robot's conversations with one of its personalities. "
-    "Merge the earlier summary and the new turns into one updated summary of at most 300 words, in English: "
-    "who talked, what about, what was decided, promised or asked, and anything worth bringing up again. "
-    "Keep names and details that matter later; drop greetings and small talk. Reply with the summary only."
-)
-
-
-def _now_ms() -> int:
-    return int(time.time() * 1000)
-
-
-async def summarize_conversation(client: AsyncOpenAI, model: str, previous: str, turns: list[Turn]) -> str:
-    """Fold turns into a personality's summary on a side connection, leaving the live conversation alone."""
-    transcript = "\n".join(f"{'User' if turn.role == 'user' else 'Robot'}: {turn.text}" for turn in turns)
-    summary = ""
-    async with client.realtime.connect(model=model) as conn:
-        await conn.session.update(
-            session=RealtimeSessionCreateRequestParam(
-                type="realtime",
-                output_modalities=["text"],
-                instructions=CONVERSATION_SUMMARY_INSTRUCTIONS,
-                max_output_tokens=600,
-            )
-        )
-        await conn.conversation.item.create(
-            item={
-                "type": "message",
-                "role": "user",
-                "content": [
-                    {
-                        "type": "input_text",
-                        "text": f"Earlier summary:\n{previous or '(none)'}\n\nNew turns:\n{transcript}",
-                    }
-                ],
-            }
-        )
-        await conn.response.create()
-        async for event in conn:
-            if event.type == "response.output_text.done":
-                summary = event.text
-            elif event.type == "error":
-                raise RuntimeError(f"summary request failed: {event.error.message}")
-            elif event.type == "response.done":
-                break
-    if not summary.strip():
-        raise RuntimeError("summary request returned no text")
-    return summary.strip()
-
-
 # The gesture model loads this long after the first reply has finished playing, checked at this interval.
 _GESTURE_LOAD_MARGIN_S: Final[float] = 0.5
 _GESTURE_LOAD_POLL_S: Final[float] = 0.25
@@ -309,6 +178,8 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
     """Realtime stream handler for the Hugging Face OpenAI-compatible endpoint."""
 
     SAMPLE_RATE = 16000
+    # Extra response.create() arguments for the opening greeting.
+    GREETING_RESPONSE_CREATE: ClassVar[dict[str, Any]] = {}
 
     def __init__(
         self,
@@ -327,42 +198,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         self.instance_path = instance_path
         self._voice_override: str | None = None
         self._realtime_connect_query: dict[str, str] = {}
-        # Set for Azure OpenAI: the deployment to connect to, and the converters between
-        # the robot's 16 kHz and the 24 kHz on the wire (one per reply, so a cut reply leaves nothing behind).
-        self._realtime_model: str | None = None
-        self._mic_resampler: soxr.ResampleStream | None = None
-        self._reply_resampler: soxr.ResampleStream | None = None
-        self._reply_resampler_response_id: str | None = None
-        # When each utterance began (ms), so turns whose transcripts arrive late are saved in order.
-        self._user_item_started_at: dict[str, int] = {}
-        self._response_started_at: dict[str, int] = {}
-        self._conversation_fold_task: asyncio.Task[None] | None = None
-        # A session's opening greeting is not saved: one per switch would crowd out the real conversation.
-        self._unsaved_response_ids: set[str] = set()
-        # The personality whose conversation this session saves and replays (Azure only), fixed when it opens:
-        # a switch changes the active personality before the old session's last transcripts arrive.
-        self._session_scope: str | None = None
-        self._replay_shown_scopes: set[str] = set()
-        # Side requests for the user's words (Azure): response id → the user's audio item.
-        self._user_text_requests: dict[str, str] = {}
-        # Which voice spoke each turn: the session's microphone audio, each turn's [start, end) sample positions,
-        # the voice print in flight by the user's audio item, and the voices heard so far (memory only, kept
-        # across reconnects, forgotten when the app restarts).
-        self._mic_ring = MicRing()
-        self._recognition: RecognitionClient | None = None
-        self._turn_bounds: dict[str, list[int | None]] = {}
-        self._speaker_tasks: dict[str, asyncio.Task[Heard | None]] = {}
-        self._voices = SpeakerTracker()
-        # The last turns' results, numbers only, for the Speakers page.
-        self._recent_voices: deque[dict[str, object]] = deque(maxlen=20)
-        self._newest_user_item: str | None = None
-        self._speaker_notes_ok = True
-        self._background_tasks: set[asyncio.Task[None]] = set()
-        self._status_beat_at = 0.0
-        # "assistant_transcript_done" is held back until the reply's audio has played.
-        self._reply_done_timer: asyncio.TimerHandle | None = None
-        # Fixed when a session opens, with its turn detection: a change of settings applies from the next session.
-        self._session_waits_for_name = False
 
         # Debouncing for partial transcripts
         self.partial_transcript_task: asyncio.Task[None] | None = None
@@ -389,7 +224,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         self._startup_greeting_sent = False
         self._in_flight_tool_calls: set[str] = set()
         self._tool_batch_needs_response = False
-        self._turn_silent_follow_up_sent = False
         self._local_vad: SileroVAD | None = None
         self._local_speech = False
         self._server_speech = False
@@ -405,13 +239,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         self._playback_interrupted = False
         # Set once the robot is going to sleep: nothing may cut its last words short.
         self._finishing_speech = False
-        # Set by shutdown: a session that ends now is not reopened.
-        self._stopping = False
-        # Set when the server closed the session itself (Azure ends each one after 60 minutes).
-        self._session_ended_by_server = False
-        # The reply audio being played (Azure): its item, content part and milliseconds queued, for truncation.
-        self._reply_audio_item: tuple[str, int] | None = None
-        self._reply_audio_item_ms = 0.0
         self._gestures: GestureLibrary | None = None
         self._gestures_loading: asyncio.Task[None] | None = None
         self._gesture_task: asyncio.Task[None] | None = None
@@ -591,10 +418,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         if audio_response_id is not None and audio_response_id != self._audio_response_id:
             return
         self._cancel_gesture()
-        if self._reply_done_timer is not None:
-            self._reply_done_timer.cancel()
-            self._reply_done_timer = None
-        unheard_reply = self._unheard_reply_audio()
         self._reply_audio_ends_at = 0.0
         if self._playback_interrupted:
             return
@@ -623,28 +446,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             if self._clear_queue is not None:
                 await self._clear_queue()
             self.playback_gain = 1.0
-        if unheard_reply is not None and self.connection is not None:
-            item_id, content_index, heard_ms = unheard_reply
-            try:
-                # Azure writes a reply long before the robot has said it: without this the model
-                # believes the user heard all of it, and carries on from words that were never spoken.
-                await self.connection.conversation.item.truncate(
-                    item_id=item_id, content_index=content_index, audio_end_ms=heard_ms
-                )
-            except (ConnectionClosed, httpx.HTTPError, OSError) as exc:
-                logger.warning("Failed to cut the interrupted reply down to what was heard: %s", exc)
-
-    def _unheard_reply_audio(self) -> tuple[str, int, int] | None:
-        """Return the reply item still playing and how much of it was heard, on Azure; None otherwise."""
-        if self._realtime_model is None or self._reply_audio_item is None:
-            return None
-        still_to_play_ms = max(0.0, self._reply_audio_ends_at - time.monotonic()) * 1000
-        if still_to_play_ms <= 0:
-            return None
-        item_id, content_index = self._reply_audio_item
-        self._reply_audio_item = None
-        heard_ms = int(max(0.0, self._reply_audio_item_ms - still_to_play_ms))
-        return item_id, content_index, heard_ms
 
     @staticmethod
     def _sanitize_tool_result_for_model(tool_name: str, tool_result: dict[str, Any]) -> dict[str, Any]:
@@ -696,7 +497,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
     ) -> str | None:
         """Return a backend-supported voice, optionally falling back when unsupported."""
         available_voices = get_available_voices()
-        voice_value = backend_voice((voice or "").strip())
+        voice_value = (voice or "").strip()
         if not voice_value:
             return fallback
 
@@ -715,34 +516,23 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         return fallback
 
     def _get_session_config(self, tool_specs: list[ToolSpec]) -> RealtimeSessionCreateRequestParam:
-        """Return the session config for the Hugging Face or Azure OpenAI realtime backend."""
-        language = get_session_language()
-        # With recognition on Azure the app starts each reply itself, once it knows who spoke.
-        turn_detection = ServerVad(type="server_vad", interrupt_response=True)
-        if self._waits_for_name():
-            turn_detection["create_response"] = False
-        audio_input = RealtimeAudioConfigInputParam(turn_detection=turn_detection)
-        if self._realtime_model is None:
-            # The OpenAI SDK type only includes 24 kHz PCM, but the HF
-            # compatible server uses rate=None for native 16 kHz mode.
-            audio_format: AudioPCM | HFNativeRateAudioPCM = _native_rate_audio_pcm()
-            if is_deeplit_voice_connection():
-                # The Deeplit voice server's transcription finds the language itself (pipeline.yaml); the
-                # chosen language still reaches the instructions.
-                audio_input["transcription"] = AudioTranscriptionParam(model="gpt-4o-transcribe")
-            else:
-                audio_input["transcription"] = AudioTranscriptionParam(model="gpt-4o-transcribe", language=language)
-        else:
-            # No transcription model: the realtime model writes the user's words down itself (_request_user_text).
-            audio_format = AudioPCM(type="audio/pcm", rate=AZURE_SAMPLE_RATE)
-        audio_input["format"] = audio_format  # type: ignore[typeddict-item]
+        """Return the Hugging Face OpenAI-compatible session config."""
         return RealtimeSessionCreateRequestParam(
             type="realtime",
             instructions=get_session_instructions(self.instance_path),
             audio=RealtimeAudioConfigParam(
-                input=audio_input,
+                input=RealtimeAudioConfigInputParam(
+                    # The OpenAI SDK type only includes 24 kHz PCM, but the HF
+                    # compatible server uses rate=None for native 16 kHz mode.
+                    format=_native_rate_audio_pcm(),  # type: ignore[typeddict-item]
+                    transcription=AudioTranscriptionParam(
+                        model="gpt-4o-transcribe",
+                        language=get_session_language(),
+                    ),
+                    turn_detection=ServerVad(type="server_vad", interrupt_response=True),
+                ),
                 output=RealtimeAudioConfigOutputParam(
-                    format=audio_format,  # type: ignore[typeddict-item]
+                    format=_native_rate_audio_pcm(),  # type: ignore[typeddict-item]
                     voice=self.get_current_voice(),
                 ),
             ),
@@ -773,14 +563,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             self._resolve_backend_voice(voice, source="requested voice", fallback=default_voice) or default_voice
         )
         self._voice_override = resolved_voice
-        if self.connection is not None and self._realtime_model is not None:
-            # OpenAI refuses a new voice once the model has spoken ("cannot_update_voice"): a new session takes it.
-            try:
-                await self._restart_session()
-                return f"Voice changed to {resolved_voice}."
-            except Exception as e:
-                logger.warning("Failed to restart the session for the voice change: %s", e)
-                return "Voice change failed. Will take effect on next connection."
         if self.connection is not None:
             try:
                 await self.connection.session.update(
@@ -816,340 +598,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             ),
         )
         logger.info("Refreshed session instructions")
-        return True
-
-    async def _request_user_text(self, item_id: str) -> None:
-        """Start a user turn and ask the realtime model, beside its spoken reply, for the user's words (Azure)."""
-        # What the transcription-completed event does on the Hugging Face servers, at the end of the user's turn.
-        self._mark_activity("user_turn_committed")
-        self._turn_user_done_at = time.perf_counter()
-        self._turn_response_created_at = None
-        self._turn_first_audio_at = None
-        self._in_flight_tool_calls.clear()
-        self._tool_batch_needs_response = False
-        self._turn_silent_follow_up_sent = False
-        if self.connection is None:
-            return
-        instructions = USER_TEXT_INSTRUCTIONS
-        ask = USER_TEXT_REQUEST
-        language = get_session_language()
-        if language != "auto":
-            name = next((choice.name for choice in get_speech_languages() if choice.code == language), language)
-            instructions = f"{instructions} They speak {name}."
-            ask = f"{ask} It is {name}, written in {name} script."
-        request: RealtimeResponseCreateParamsParam = {
-            "conversation": "none",
-            "output_modalities": ["text"],
-            "instructions": instructions,
-            "input": [
-                {"type": "item_reference", "id": item_id},  # type: ignore[list-item]  # the SDK types omit item references
-                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": ask}]},
-            ],
-            "tool_choice": "none",
-            "metadata": {"reachy_mini_deeplit": USER_TEXT_KIND, "item_id": item_id},
-        }
-        try:
-            await self.connection.response.create(response=request)
-        except Exception as exc:
-            logger.warning("Could not ask the realtime model for the user's words: %s", exc)
-
-    async def _handle_user_text_event(self, event: RealtimeServerEvent) -> bool:
-        """Take the events of a side request for the user's words; return whether the event was one."""
-        if event.type == "response.created":
-            metadata = event.response.metadata or {}
-            if metadata.get("reachy_mini_deeplit") != USER_TEXT_KIND or event.response.id is None:
-                return False
-            self._user_text_requests[event.response.id] = metadata.get("item_id", "")
-            return True
-        if event.type == "response.done":
-            if event.response.id not in self._user_text_requests:
-                return False
-            item_id = self._user_text_requests.pop(event.response.id)
-            self._user_item_started_at.pop(item_id, None)
-            if event.response.status != "completed":
-                logger.warning("The request for the user's words ended %s", event.response.status)
-            return True
-        response_id = getattr(event, "response_id", None)
-        if response_id not in self._user_text_requests:
-            return False
-        if event.type == "response.output_text.done":
-            await self._take_user_text(self._user_text_requests[response_id], event.text)
-        return True
-
-    async def _take_user_text(self, item_id: str, text: str) -> None:
-        """Show, save and react to the user's words as the realtime model wrote them down."""
-        text = text.strip()
-        started_at = self._user_item_started_at.pop(item_id, None)
-        if not text:
-            return
-        # Not "user_transcription_completed": these words arrive about a second late, often while the robot
-        # already answers, and the page would flip back to "Thinking".
-        self._mark_activity("user_text_received")
-        await self._queue_user_turn(item_id, text, started_at)
-        self._turn_had_reaction = False
-        self._play_gesture(text, "react")
-
-    def _waits_for_name(self) -> bool:
-        """Return whether this session's replies wait for the speaker's name (Azure with recognition on)."""
-        return self._session_waits_for_name
-
-    def _reset_speaker_state(self) -> None:
-        """Forget the previous session's turns: the server's audio clock starts again at zero."""
-        self._mic_ring.reset()
-        self._turn_bounds.clear()
-        for task in self._speaker_tasks.values():
-            task.cancel()
-        self._speaker_tasks.clear()
-        self._newest_user_item = None
-        self._speaker_notes_ok = True
-
-    def _mark_turn_start(self, item_id: str, audio_start_ms: object = None) -> None:
-        """Remember where a user turn starts in the session's audio, from when speech_started arrived."""
-        self._newest_user_item = item_id
-        if self._recognition is None:
-            return
-        start = max(0, self._mic_ring.total - int(TURN_START_LEAD_S * RECOGNITION_RATE))
-        self._turn_bounds[item_id] = [start, None]
-        while len(self._turn_bounds) > 32:
-            self._turn_bounds.pop(next(iter(self._turn_bounds)))
-
-    def _mark_turn_end(self, item_id: str, audio_end_ms: object = None) -> None:
-        """Remember where a user turn ends in the session's audio, from when speech_stopped arrived."""
-        if self._recognition is None:
-            return
-        end = max(0, self._mic_ring.total - int(TURN_END_TRAIL_S * RECOGNITION_RATE))
-        bounds = self._turn_bounds.setdefault(item_id, [None, None])
-        bounds[1] = max(end, bounds[0] or 0)
-
-    def _start_identify(self, item_id: str) -> None:
-        """Ask the recognition service who spoke this turn, once per turn, in the background."""
-        if self._recognition is None or item_id in self._speaker_tasks:
-            return
-        start, end = self._turn_bounds.get(item_id, [None, None])
-        end = self._mic_ring.total if end is None else end
-        start = max(0, end - int(MAX_IDENTIFY_SECONDS * RECOGNITION_RATE)) if start is None else start
-        start = max(start - int(TURN_PREROLL_S * RECOGNITION_RATE), end - int(MAX_IDENTIFY_SECONDS * RECOGNITION_RATE))
-        audio = self._mic_ring.cut(max(0, start), end)
-        logger.debug(
-            "Voice print for %s: %.2f-%.2f s of the session (%.2f s sent so far), %d samples",
-            item_id,
-            start / RECOGNITION_RATE,
-            end / RECOGNITION_RATE,
-            self._mic_ring.total / RECOGNITION_RATE,
-            audio.size,
-        )
-        self._speaker_tasks[item_id] = asyncio.create_task(self._identify(item_id, audio, self._recognition))
-        while len(self._speaker_tasks) > 32:
-            self._speaker_tasks.pop(next(iter(self._speaker_tasks)))
-
-    async def _identify(self, item_id: str, audio: NDArray[np.int16], client: RecognitionClient) -> Heard | None:
-        """Get the turn's voice print and tell which voice spoke it; without a number, say why."""
-        if not audio.size:
-            return None
-        try:
-            print_, speech = await client.voiceprint(wav_bytes(audio))
-        except RecognitionError as exc:
-            logger.warning("Voice print failed: %s", exc)
-            return self._remember_voice(Heard(None, reason="unavailable"))
-        except Exception:
-            logger.exception("Voice print failed unexpectedly")
-            return self._remember_voice(Heard(None, reason="unavailable"))
-        if print_ is None:
-            return self._remember_voice(Heard(None, reason="too_short", speech_seconds=speech))
-        speaker = self._remember_voice(self._voices.hear(print_, speech))
-        logger.info(
-            "Voice of the turn: %s (score %.2f, lead %.2f, %.1f s%s)",
-            speaker.label or speaker.reason,
-            speaker.score,
-            speaker.score - speaker.second,
-            speech,
-            ", new" if speaker.new else "",
-        )
-        if not self._waits_for_name():
-            # The reply is already on its way: tell the model for the turns that follow.
-            await self._add_speaker_note(item_id, speaker, after_reply=True)
-        return speaker
-
-    async def _speaker_for(self, item_id: str | None) -> Heard | None:
-        """Return which voice spoke a turn, waiting for a voice print still on its way; None with voices off."""
-        task = self._speaker_tasks.get(item_id) if item_id is not None else None
-        if task is None:
-            return None
-        try:
-            return await asyncio.wait_for(asyncio.shield(task), IDENTIFY_TIMEOUT_S + 0.5)
-        except (asyncio.TimeoutError, asyncio.CancelledError):
-            return Heard(None, reason="slow")
-
-    def _remember_voice(self, heard: Heard) -> Heard:
-        """Keep the turn's result for the Speakers page's recent turns."""
-        self._recent_voices.append({"at": _now_ms(), **heard.to_json()})
-        return heard
-
-    def voices_report(self) -> dict[str, object]:
-        """Return the voices heard so far and the last turns' results, newest first (numbers only)."""
-        return {"voices": self._voices.summary(), "turns": list(reversed(self._recent_voices))}
-
-    async def _reply_after_name(self, item_id: str) -> None:
-        """Azure with recognition: start the reply once the voice is known, or the voice print gave up."""
-        speaker = await self._speaker_for(item_id)
-        if self.connection is None or self._newest_user_item not in (None, item_id):
-            # Someone spoke again meanwhile: that newer turn gets the reply.
-            return
-        await self._add_speaker_note(item_id, speaker, after_reply=False)
-        await self._safe_response_create()
-
-    async def _add_speaker_note(self, item_id: str, speaker: Heard | None, *, after_reply: bool) -> None:
-        """Tell the model which voice spoke: a note right after the user's words, where the server allows it."""
-        note = speaker.note() if speaker else None
-        connection = self.connection
-        if note is None or connection is None or not self._speaker_notes_ok:
-            return
-        if after_reply:
-            note = f"The user's last words before this were spoken by {speaker.label if speaker else 'someone'}."
-            if speaker is not None and speaker.new:
-                note += " That voice had not been heard before in this conversation."
-        kwargs: dict[str, Any] = {
-            "item": {"type": "message", "role": "system", "content": [{"type": "input_text", "text": note}]},
-            "event_id": f"{SPEAKER_NOTE_EVENT_PREFIX}{item_id}"[:64],
-        }
-        if not after_reply:
-            kwargs["previous_item_id"] = item_id
-        try:
-            await connection.conversation.item.create(**kwargs)
-        except Exception as exc:
-            logger.debug("Could not add the speaker note: %s", exc)
-
-    async def _queue_user_turn(self, item_id: str | None, text: str, started_at: int | None) -> None:
-        """Show and save a user turn now, or once its speaker lookup ends, without holding up the event loop."""
-        task = self._speaker_tasks.get(item_id) if item_id is not None else None
-        if task is None or task.done():
-            await self._show_user_turn(item_id, text, started_at)
-            return
-        pending = asyncio.create_task(self._show_user_turn(item_id, text, started_at))
-        self._background_tasks.add(pending)
-        pending.add_done_callback(self._background_tasks.discard)
-
-    async def _show_user_turn(self, item_id: str | None, text: str, started_at: int | None) -> None:
-        """Show a user turn with the voice that said it, once known; save it without: the numbers only hold now."""
-        speaker = await self._speaker_for(item_id)
-        label = speaker.label if speaker else None
-        reason = NO_NUMBER_REASONS.get(speaker.reason or "") if speaker is not None and label is None else None
-        message: dict[str, object] = {"role": "user", "content": text}
-        if label:
-            message["speaker"] = label
-        if reason:
-            message["speaker_reason"] = reason
-        await self.output_queue.put(AdditionalOutputs(message))
-        self._emit_transcript("user", text, True, speaker=label, speaker_reason=reason)
-        await self._save_turn("user", text, started_at)
-
-    def reset_voices(self) -> None:
-        """Forget the voices heard so far: the next one is Speaker 1 again."""
-        self._voices.reset()
-        self._recent_voices.clear()
-        logger.info("Voices forgotten; the next one is Speaker 1")
-
-    async def _save_turn(self, role: TurnRole, text: str, started_at: int | None) -> None:
-        """Save one finished utterance to the conversation of the personality this session belongs to."""
-        scope = self._session_scope
-        if scope is None or not config.MEMORY_ENABLED or not text.strip():
-            return
-        try:
-            await asyncio.to_thread(append_turn, self.instance_path, scope, role, text, started_at or _now_ms())
-        except OSError as exc:
-            logger.warning("Failed to save a conversation turn: %s", exc)
-            return
-        self._start_conversation_fold()
-
-    async def _replay_conversation(self, conn: "AsyncRealtimeConnection", show: bool | None = None) -> None:
-        """Give a new session its personality's last turns, so it carries on where it left off.
-
-        ``show``: whether the conversation panel needs them, as the console decides; None (no console) shows a
-        personality's turns once per handler.
-        """
-        scope = self._session_scope
-        if scope is None or not config.MEMORY_ENABLED:
-            return
-        try:
-            turns = await asyncio.to_thread(recent_turns, self.instance_path, scope)
-        except OSError as exc:
-            logger.warning("Failed to read the saved conversation of %s: %s", scope, exc)
-            return
-        # Reconnects and voice changes reopen the session: the Talk view already shows these turns.
-        if show is None:
-            show = scope not in self._replay_shown_scopes
-        self._replay_shown_scopes.add(scope)
-        for turn in turns:
-            item: RealtimeConversationItemUserMessageParam | RealtimeConversationItemAssistantMessageParam
-            if turn.role == "user":
-                item = {"type": "message", "role": "user", "content": [{"type": "input_text", "text": turn.text}]}
-            else:
-                item = {
-                    "type": "message",
-                    "role": "assistant",
-                    "content": [{"type": "output_text", "text": turn.text}],
-                }
-            await conn.conversation.item.create(item=item)
-            if show:
-                self._emit_transcript(turn.role, turn.text, True)
-        if turns:
-            logger.info("Replayed %d earlier turns of %s", len(turns), scope)
-
-    def _start_conversation_fold(self, delay: float = 0.0) -> None:
-        """Fold this session's older turns into its summary in the background, if enough are waiting.
-
-        Azure only: the summary is written on a side connection to the realtime model. On the Hugging Face servers
-        the last turns are still replayed; older ones wait to be folded the next time Azure is used.
-        """
-        scope, model = self._session_scope, self._realtime_model
-        if scope is None or model is None or not config.MEMORY_ENABLED:
-            return
-        if self._conversation_fold_task is not None and not self._conversation_fold_task.done():
-            return
-        self._conversation_fold_task = asyncio.create_task(
-            self._fold_conversation(scope, model, delay), name="conversation-fold"
-        )
-
-    async def _fold_conversation(self, scope: str, model: str, delay: float) -> None:
-        if delay:
-            await asyncio.sleep(delay)
-        try:
-            folded_any = False
-            for _ in range(FOLD_MAX_BATCHES):
-                turns = await asyncio.to_thread(turns_to_fold, self.instance_path, scope)
-                if not turns:
-                    break
-                previous = await asyncio.to_thread(read_summary, self.instance_path, scope)
-                summary = await asyncio.wait_for(
-                    summarize_conversation(self.client, model, previous, turns), CONVERSATION_SUMMARY_TIMEOUT_S
-                )
-                if not await asyncio.to_thread(save_folded_summary, self.instance_path, scope, summary, turns):
-                    logger.info("Conversation of %s changed while summarizing; summary dropped", scope)
-                    break
-                folded_any = True
-                logger.info("Folded %d older turns of %s into its summary", len(turns), scope)
-            if folded_any and scope == self._session_scope == active_memory_scope() and self.connection is not None:
-                # The live session gets the new summary now, not only the next one.
-                await self.refresh_instructions()
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            # The turns stay saved, so a later fold tries again.
-            logger.warning("Failed to update the conversation summary of %s: %s", scope, exc)
-
-    async def forget_live_conversation(self, scope: str, delete: Callable[[], None]) -> bool:
-        """Forget the conversation of this session's personality and start the session over without it.
-
-        Saving stops and a summary in progress is cancelled before ``delete`` runs, so nothing of the
-        forgotten conversation is written back. Returns False when this session is another personality's.
-        """
-        if self.connection is None or scope != self._session_scope:
-            return False
-        self._session_scope = None
-        if self._conversation_fold_task is not None and not self._conversation_fold_task.done():
-            self._conversation_fold_task.cancel()
-        await asyncio.to_thread(delete)
-        await self._restart_session()
         return True
 
     async def refresh_tools(self) -> bool:
@@ -1205,20 +653,18 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
         if self.connection is not None:
             try:
-                # Azure (OpenAI) refuses a live voice change once the model has spoken; the restart below applies it.
-                if self._realtime_model is None:
-                    await self.connection.session.update(
-                        session=RealtimeSessionCreateRequestParam(
-                            type="realtime",
-                            instructions=instructions,
-                            audio=RealtimeAudioConfigParam(
-                                output=RealtimeAudioConfigOutputParam(
-                                    voice=voice,
-                                ),
+                await self.connection.session.update(
+                    session=RealtimeSessionCreateRequestParam(
+                        type="realtime",
+                        instructions=instructions,
+                        audio=RealtimeAudioConfigParam(
+                            output=RealtimeAudioConfigOutputParam(
+                                voice=voice,
                             ),
                         ),
-                    )
-                    logger.info("Applied personality via live update: %s", profile or "default")
+                    ),
+                )
+                logger.info("Applied personality via live update: %s", profile or "default")
             except Exception as exc:
                 logger.warning("Live update failed; will restart session: %s", exc)
 
@@ -1428,27 +874,12 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
         self._session_restart_requested = False
         max_attempts = 3
-        retried_errors: tuple[type[BaseException], ...] = (ConnectionClosedError,)
-        if is_deeplit_voice_connection():
-            max_attempts = DEEPLIT_VOICE_MAX_ATTEMPTS
-            # Also a server that is down or restarting: refused, unknown, or not answering the handshake.
-            retried_errors = (ConnectionClosedError, InvalidHandshake, ConnectionError, socket.gaierror, TimeoutError)
         attempt = 1
         while True:
-            session_started_at = time.monotonic()
-            self._session_ended_by_server = False
             try:
                 await self._run_realtime_session()
-            except retried_errors as e:
-                if isinstance(e, ConnectionClosedError) and e.rcvd is not None:
-                    if e.rcvd.code == DEEPLIT_VOICE_REPLACED_CODE:
-                        # Two apps with one key would otherwise take the session from each other forever.
-                        raise RuntimeError(
-                            "Another robot app opened a Deeplit voice session with this key and took over"
-                        ) from e
-                if time.monotonic() - session_started_at >= SESSION_HEALTHY_S:
-                    attempt = 1  # drops hours apart on the robot's WiFi must not add up to giving up
-                if not self._session_restart_requested and not self._stopping:
+            except ConnectionClosedError as e:
+                if not self._session_restart_requested:
                     logger.warning(
                         "Realtime websocket closed unexpectedly (attempt %d/%d): %s", attempt, max_attempts, e
                     )
@@ -1456,7 +887,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                         raise
                     self.client = await self._build_realtime_client()
                     # exponential backoff with jitter
-                    delay = min(2 ** (attempt - 1), RETRY_DELAY_CAP_S) + random.uniform(0, 0.5)
+                    delay = 2 ** (attempt - 1) + random.uniform(0, 0.5)
                     attempt += 1
                     logger.info("Retrying in %.1f seconds...", delay)
                     await asyncio.sleep(delay)
@@ -1468,19 +899,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                     self._connected_event.clear()
                 except Exception:
                     pass
-            if self._session_ended_by_server and not self._session_restart_requested and not self._stopping:
-                # Without a new session the robot would stop listening until the app restarts.
-                if time.monotonic() - session_started_at >= SESSION_HEALTHY_S:
-                    attempt = 1
-                elif attempt >= max_attempts:
-                    raise RuntimeError("The realtime server keeps closing new sessions right away")
-                else:
-                    delay = min(2 ** (attempt - 1), RETRY_DELAY_CAP_S) + random.uniform(0, 0.5)
-                    attempt += 1
-                    await asyncio.sleep(delay)
-                logger.info("The realtime server ended the session; opening a new one")
-                self.client = await self._build_realtime_client()
-                continue
             if not self._session_restart_requested:
                 return
             self._session_restart_requested = False
@@ -1571,8 +989,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             )
             self._startup_greeting_sent = True
             self._mark_activity("startup_greeting_prompt")
-            # Tagged so the greeting is not saved: both backends echo the tag in response.created.
-            await self._safe_response_create(response={"metadata": GREETING_METADATA})
+            await self._safe_response_create(**self.GREETING_RESPONSE_CREATE)
             logger.info("Queued startup greeting prompt")
         except Exception as e:
             logger.warning("Failed to queue startup greeting prompt: %s", e)
@@ -1795,28 +1212,13 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                 and tool_result.get("status") == "writing"
             )
             tool = core_tools.get_tools().get(completed_tool.tool_name)
-            # Some chat models (DeepSeek behind Deeplit voice) make a move without a word: the robot then answers
-            # once the move has started, at most once a turn so a silent follow-up cannot start another.
-            silent_move = (
-                tool is not None
-                and tool.follow_up_if_silent
-                and self._turn_user_done_at is not None
-                and self._turn_first_audio_at is None
-                and not self._turn_silent_follow_up_sent
-            )
             # Always surface errors, skip the spoken follow-up for tools that opt out.
             if (
                 model_result_submitted
                 and not nfc_silent
-                and (completed_tool.error is not None or tool is None or tool.needs_response or silent_move)
+                and (completed_tool.error is not None or tool is None or tool.needs_response or self._follows_up(tool))
             ):
                 self._tool_batch_needs_response = True
-                if silent_move:
-                    self._turn_silent_follow_up_sent = True
-                    logger.info(
-                        "Tool '%s' ran without a word this turn: asking for a spoken follow-up",
-                        completed_tool.tool_name,
-                    )
 
             # Parallel tool calls in one turn: respond once every result is in, not per tool.
             if self._tool_batch_needs_response and not self._in_flight_tool_calls:
@@ -1829,9 +1231,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             self._response_done_event.set()
 
     async def _queue_reply_audio(self, decoded_pcm: NDArray[np.int16]) -> None:
-        """Queue one frame of the robot's reply for playback and keep the speech timing in step."""
-        if decoded_pcm.size == 0:
-            return
+        """Queue one frame of the reply for playback and keep the speech timing in step."""
         now = asyncio.get_running_loop().time()
         if self._nfc_transition:
             if self._nfc_speech_start_time is None:
@@ -1852,6 +1252,29 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         self.playback_pending_frames += 1
         await self.output_queue.put((self.SAMPLE_RATE, decoded_pcm))
 
+    # Session-loop hooks for subclasses.
+    async def _on_session_open(self, conn: "AsyncRealtimeConnection") -> None:
+        """Run once a session is configured, before it hears the microphone."""
+
+    async def _on_event(self, event: RealtimeServerEvent) -> bool:
+        """Return True when ``event`` was handled here and the session loop must skip it."""
+        return False
+
+    async def _on_user_transcript(
+        self, event: ConversationItemInputAudioTranscriptionCompletedEvent, transcript: str
+    ) -> None:
+        """Show a user's finished, non-empty transcript."""
+        await self.output_queue.put(AdditionalOutputs({"role": "user", "content": transcript}))
+        self._emit_transcript("user", transcript, True)
+
+    def _wire_audio(self, audio_frame: NDArray[np.int16]) -> bytes:
+        """Return a mono 16 kHz microphone frame as the session takes it."""
+        return audio_frame.tobytes()
+
+    def _follows_up(self, tool: core_tools.Tool) -> bool:
+        """Return whether ``tool``, which skips the spoken follow-up, gets one this time."""
+        return False
+
     async def _run_realtime_session(self) -> None:
         """Establish and manage a single realtime session."""
         tool_specs = get_tool_specs()
@@ -1862,15 +1285,8 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         connect_kwargs: dict[str, Any] = {}
         if self._realtime_connect_query:
             connect_kwargs["extra_query"] = self._realtime_connect_query
-        if self._realtime_model is not None:
-            connect_kwargs["model"] = self._realtime_model
-            self._mic_resampler = soxr.ResampleStream(self.SAMPLE_RATE, AZURE_SAMPLE_RATE, 1, dtype="int16")
-        self._recognition = client_from_config()
-        self._session_waits_for_name = self._realtime_model is not None and self._recognition is not None
         async with self.client.realtime.connect(**connect_kwargs) as conn:
             try:
-                # Saved and replayed on both backends: Pollen's server took replayed turns and used them (2026-12-06).
-                self._session_scope = active_memory_scope()
                 session_config = self._get_session_config(tool_specs)
                 await conn.session.update(session=session_config)
                 logger.info(
@@ -1891,22 +1307,12 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
             # Reset the partial-transcript accumulator for each new session
             self.input_transcript_chunks_by_item = InputTranscriptChunksByItem()
-            self._user_item_started_at.clear()
-            self._response_started_at.clear()
-            self._unsaved_response_ids.clear()
-            self._user_text_requests.clear()
-            self._reset_speaker_state()
-            # Before the microphone reaches the session: no speech is interleaved with the replayed turns.
-            # The panel starts over when the personality changed, and then shows that personality's saved turns.
-            await self._replay_conversation(conn, show=self._announce_session(active_memory_scope()))
-            self._start_conversation_fold(delay=FOLD_OPEN_DELAY_S)
+            await self._on_session_open(conn)
 
             # Manage events received from the realtime server.
             self.connection = conn
             self._active_response_id = None
             self._audio_response_id = None
-            self._reply_audio_item = None
-            self._reply_audio_item_ms = 0.0
             self._discarded_response_ids.clear()
             self._playback_interrupted = False
             try:
@@ -1925,22 +1331,10 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
                 async for event in self.connection:
                     logger.debug("Realtime event: %s", event.type)
-                    if self._realtime_model is not None and await self._handle_user_text_event(event):
+                    if await self._on_event(event):
                         continue
-                    if event.type == "input_audio_buffer.committed":
-                        self._start_identify(event.item_id)
-                        if self._realtime_model is not None:
-                            await self._request_user_text(event.item_id)
-                            if self._waits_for_name():
-                                reply = asyncio.create_task(self._reply_after_name(event.item_id))
-                                self._background_tasks.add(reply)
-                                reply.add_done_callback(self._background_tasks.discard)
                     if event.type == "input_audio_buffer.speech_started":
                         self._mark_activity("user_speech_started")
-                        item_id = getattr(event, "item_id", None)
-                        if isinstance(item_id, str):
-                            self._user_item_started_at[item_id] = _now_ms()
-                            self._mark_turn_start(item_id, getattr(event, "audio_start_ms", None))
                         self._turn_user_done_at = None
                         self._turn_response_created_at = None
                         self._turn_first_audio_at = None
@@ -1950,24 +1344,12 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
                     if event.type == "input_audio_buffer.speech_stopped":
                         self._mark_activity("user_speech_stopped")
-                        stopped_item = getattr(event, "item_id", None)
-                        if isinstance(stopped_item, str):
-                            self._mark_turn_end(stopped_item, getattr(event, "audio_end_ms", None))
-                            self._start_identify(stopped_item)
                         self._set_listening(server=False)
                         logger.debug("User speech stopped - server will auto-commit with VAD")
 
                     if event.type == "response.output_audio.done":
                         if event.response_id in self._discarded_response_ids:
                             continue
-                        if (
-                            self._reply_resampler is not None
-                            and self._reply_resampler_response_id == event.response_id
-                        ):
-                            # The converter holds back ~16 ms; without this the reply's last syllable is clipped.
-                            tail = self._reply_resampler.resample_chunk(np.zeros(0, dtype=np.int16), last=True)
-                            self._reply_resampler = None
-                            await self._queue_reply_audio(tail.reshape(1, -1))
                         self.deps.movement_manager.set_speaking(False)
                         logger.debug("response completed")
 
@@ -1979,10 +1361,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
                     if event.type == "response.created":
                         self._active_response_id = event.response.id
-                        if event.response.id is not None:
-                            self._response_started_at[event.response.id] = _now_ms()
-                            if (getattr(event.response, "metadata", None) or {}) == GREETING_METADATA:
-                                self._unsaved_response_ids.add(event.response.id)
                         self._playback_interrupted = False
                         self._mark_activity("response_created")
                         self.deps.movement_manager.set_speaking(True)
@@ -2003,9 +1381,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                         logger.debug("Response created (active)")
 
                     if event.type == "response.done":
-                        if event.response.id is not None:
-                            # Tool-only and cut-off responses never get a transcript to take their start time.
-                            self._response_started_at.pop(event.response.id, None)
                         if self._active_response_id is not None and event.response.id != self._active_response_id:
                             continue
                         if event.response.id == self._active_response_id:
@@ -2053,10 +1428,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                         self._set_listening(server=False)
 
                         await self._cancel_partial_transcript_task()
-                        item_id = getattr(event, "item_id", None)
-                        started_at = (
-                            self._user_item_started_at.pop(item_id, None) if isinstance(item_id, str) else None
-                        )
 
                         if not transcript:
                             logger.debug("Ignoring empty user transcript")
@@ -2067,11 +1438,8 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                         self._turn_first_audio_at = None
                         self._in_flight_tool_calls.clear()
                         self._tool_batch_needs_response = False
-                        self._turn_silent_follow_up_sent = False
 
-                        await self._queue_user_turn(
-                            item_id if isinstance(item_id, str) else None, transcript, started_at
-                        )
+                        await self._on_user_transcript(event, transcript)
                         self._turn_had_reaction = False
                         self._play_gesture(transcript, "react")
 
@@ -2089,17 +1457,12 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                     if event.type == "response.output_audio_transcript.done":
                         if event.response_id in self._discarded_response_ids:
                             continue
-                        self._mark_reply_done_when_played()
+                        self._mark_activity("assistant_transcript_done")
                         logger.debug(f"Assistant transcript: {event.transcript}")
                         await self.output_queue.put(
                             AdditionalOutputs({"role": "assistant", "content": event.transcript})
                         )
                         self._emit_transcript("assistant", event.transcript or "", True)
-                        started_at = self._response_started_at.pop(event.response_id, None)
-                        if event.response_id in self._unsaved_response_ids:
-                            self._unsaved_response_ids.discard(event.response_id)
-                        else:
-                            await self._save_turn("assistant", event.transcript or "", started_at)
 
                     # Handle audio delta
                     if event.type == "response.output_audio.delta":
@@ -2107,21 +1470,9 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                             continue
                         self._audio_response_id = event.response_id
                         decoded_pcm_bytes = base64.b64decode(event.delta)
-                        decoded_pcm = np.frombuffer(decoded_pcm_bytes, dtype=np.int16)
+                        decoded_pcm = np.frombuffer(decoded_pcm_bytes, dtype=np.int16).reshape(1, -1)
                         self._mark_activity("assistant_audio_delta")
-                        if self._realtime_model is not None:
-                            resampler = self._reply_resampler
-                            if resampler is None or self._reply_resampler_response_id != event.response_id:
-                                resampler = soxr.ResampleStream(AZURE_SAMPLE_RATE, self.SAMPLE_RATE, 1, dtype="int16")
-                                self._reply_resampler = resampler
-                                self._reply_resampler_response_id = event.response_id
-                            decoded_pcm = resampler.resample_chunk(decoded_pcm)
-                            item = (event.item_id, event.content_index)
-                            if item != self._reply_audio_item:
-                                self._reply_audio_item = item
-                                self._reply_audio_item_ms = 0.0
-                            self._reply_audio_item_ms += decoded_pcm.size * 1000 / self.SAMPLE_RATE
-                        await self._queue_reply_audio(decoded_pcm.reshape(1, -1))
+                        await self._queue_reply_audio(decoded_pcm)
                     # ---- tool-calling plumbing ----
                     if event.type == "response.function_call_arguments.done":
                         self._mark_activity("tool_call_received")
@@ -2181,12 +1532,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                         msg = getattr(err, "message", str(err) if err else "unknown error")
                         code = getattr(err, "code", "") or getattr(err, "type", "")
 
-                        if str(getattr(err, "event_id", "") or "").startswith(SPEAKER_NOTE_EVENT_PREFIX):
-                            # This server does not take the "who is speaking" notes: names stay in the Talk view.
-                            if self._speaker_notes_ok:
-                                logger.info("The realtime server refused a speaker note (%s); not sending more", msg)
-                            self._speaker_notes_ok = False
-                            continue
                         if code == "conversation_already_has_active_response":
                             # response.create was rejected.  The sender worker
                             # is waiting on _response_done_event; when the active
@@ -2209,8 +1554,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                             await self.output_queue.put(
                                 AdditionalOutputs({"role": "assistant", "content": f"[error] {msg}"})
                             )
-                # The event stream ended cleanly: either this app closed it or the server did.
-                self._session_ended_by_server = not (self._stopping or self._session_restart_requested)
             finally:
                 self.connection = None
                 self._reset_listening()
@@ -2256,18 +1599,12 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
         # Cast if needed
         audio_frame = audio_to_int16(audio_frame)
-        # Azure OpenAI takes 24 kHz; the local VAD below keeps the robot's 16 kHz frame.
-        wire_frame = audio_frame if self._mic_resampler is None else self._mic_resampler.resample_chunk(audio_frame)
 
         connection = self.connection
-        if connection is not None and sample_rate == RECOGNITION_RATE:
-            # Every frame, even when the 24 kHz resampler holds it back for a later chunk: the session hears all
-            # of them, and a turn cut from a ring that skipped those would come out short and full of gaps.
-            self._mic_ring.append(audio_frame)
-        if connection and wire_frame.size:
+        if connection and (wire_audio := self._wire_audio(audio_frame)):
             # Send to the realtime input buffer (guard against races during reconnect).
             try:
-                audio_message = base64.b64encode(wire_frame.tobytes()).decode("utf-8")
+                audio_message = base64.b64encode(wire_audio).decode("utf-8")
                 await asyncio.wait_for(connection.input_audio_buffer.append(audio=audio_message), AUDIO_SEND_TIMEOUT_S)
             except TimeoutError:
                 # On a dead link the socket buffer fills, and every send, the websocket
@@ -2310,40 +1647,9 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
                 self._local_speech_timeout = asyncio.get_running_loop().call_later(
                     0.5, lambda: self._set_listening(local=False)
                 )
-        self._beat_status()
-
-    def _beat_status(self) -> None:
-        """Keep the page's status on what is happening now: someone speaking, or the robot's reply playing."""
-        now = time.monotonic()
-        if now - self._status_beat_at < STATUS_BEAT_S:
-            return
-        robot_speaking = self._reply_audio_ends_at > now and not self._playback_interrupted
-        if self._server_speech or (self._local_speech and not robot_speaking):
-            reason = "user_speaking"
-        elif robot_speaking:
-            reason = "assistant_speaking"
-        else:
-            return
-        self._status_beat_at = now
-        # The page only: what the local detector hears must not keep the robot from its idle timer.
-        self._notify_activity(reason)
-
-    def _mark_reply_done_when_played(self) -> None:
-        """Tell the page the reply is done once its audio has played, not when the server finished writing it."""
-        if self._reply_done_timer is not None:
-            self._reply_done_timer.cancel()
-            self._reply_done_timer = None
-        delay = self._reply_audio_ends_at - time.monotonic()
-        if delay <= 0:
-            self._mark_activity("assistant_transcript_done")
-            return
-        self._reply_done_timer = asyncio.get_running_loop().call_later(
-            delay, self._mark_activity, "assistant_transcript_done"
-        )
 
     async def shutdown(self) -> None:
         """Shutdown the handler."""
-        self._stopping = True
         self._session_restart_requested = False
         self._reset_listening()
         self._local_vad = None
@@ -2352,10 +1658,6 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
 
         # Stop background tool manager tasks (listener + cleanup)
         await self.tool_manager.shutdown()
-
-        if self._conversation_fold_task is not None and not self._conversation_fold_task.done():
-            # Unfinished folding is retried by the next session: the turns are still saved.
-            self._conversation_fold_task.cancel()
 
         await self._cancel_partial_transcript_task()
 
@@ -2381,35 +1683,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
         return get_available_voices()
 
     async def _build_realtime_client(self) -> AsyncOpenAI:
-        """Build the realtime client for the Hugging Face or Azure OpenAI backend."""
-        if is_azure_connection():
-            endpoint = (config.AZURE_OPENAI_ENDPOINT or "").strip()
-            api_key = (config.AZURE_OPENAI_API_KEY or "").strip()
-            deployment = (config.AZURE_OPENAI_REALTIME_DEPLOYMENT or "").strip()
-            if not (endpoint and api_key and deployment):
-                raise RuntimeError(
-                    "AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY and AZURE_OPENAI_REALTIME_DEPLOYMENT "
-                    "must be set when HF_REALTIME_CONNECTION_MODE=azure"
-                )
-            base_url, websocket_base_url = parse_azure_openai_endpoint(endpoint)
-            self._realtime_connect_query = {}
-            self._realtime_model = deployment
-            logger.info("Using Azure OpenAI realtime deployment %s at %s", deployment, base_url)
-            return AsyncOpenAI(api_key=api_key, base_url=base_url, websocket_base_url=websocket_base_url)
-
-        self._realtime_model = None
-        if is_deeplit_voice_connection():
-            deeplit_url = get_deeplit_voice_ws_url()
-            if not deeplit_url:
-                raise RuntimeError("Deeplit voice needs the Deeplit services address and key in Settings")
-            client, connect_query = _build_openai_compatible_client_from_realtime_url(
-                deeplit_url,
-                (config.SERVICES_API_KEY or "").strip() or None,
-            )
-            self._realtime_connect_query = connect_query
-            logger.info("Using Deeplit voice at %s", deeplit_url)
-            return client
-
+        """Build the Hugging Face OpenAI-compatible realtime client."""
         configured_bearer_token = (config.HF_TOKEN or "").strip()
         connection_selection = get_hf_connection_selection()
         direct_realtime_url = get_hf_direct_ws_url()
@@ -2431,7 +1705,7 @@ class HuggingFaceRealtimeHandler(ConversationHandler):
             logger.info("HF_REALTIME_CONNECTION_MODE=deployed; ignoring HF_REALTIME_WS_URL.")
 
         bearer_token = configured_bearer_token or (get_token() or "").strip()
-        allocator_headers = {"User-Agent": "reachy-mini-conversation-app"}
+        allocator_headers = {"User-Agent": "reachy-mini-deeplit"}
         if bearer_token:
             allocator_headers["X-Reachy-Mini-Authorization"] = f"Bearer {bearer_token}"
         allocator_payload: dict[str, str] = {}
