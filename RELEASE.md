@@ -1,4 +1,4 @@
-# Releasing `reachy_mini_conversation_app`
+# Releasing `reachy_mini_deeplit`
 
 Releases are driven by the **Release** workflow (`.github/workflows/release.yml`):
 Actions → Release → Run workflow, from `main`, with a `release_type` dropdown. It is

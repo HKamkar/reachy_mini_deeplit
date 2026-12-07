@@ -39,13 +39,13 @@ def apply_tool_change(
         initialize_tools(instance_path=instance_path, force=True)
     except Exception:
         logger.exception("Failed to reload tools after saving tool settings")
-        return "Saved. Restart Reachy Mini Deeplit to apply the tool changes."
+        return "Saved. Restart the conversation app to apply the tool changes."
 
     try:
         conversation_loop = get_loop()
     except Exception:
         logger.exception("Failed to inspect the conversation loop after a tool change")
-        return "Saved. Restart Reachy Mini Deeplit to apply the tool changes."
+        return "Saved. Restart the conversation app to apply the tool changes."
     if conversation_loop is None or not conversation_loop.is_running():
         return "Tools will apply when the conversation starts or restarts."
 
@@ -60,6 +60,6 @@ def apply_tool_change(
         if restart_coroutine is not None:
             restart_coroutine.close()
         logger.exception("Failed to schedule a conversation restart after a tool change")
-        return "Saved. Restart Reachy Mini Deeplit to apply the tool changes."
+        return "Saved. Restart the conversation app to apply the tool changes."
     restart_future.add_done_callback(_log_restart_completion)
     return "Reconnecting the conversation to apply the tool changes."

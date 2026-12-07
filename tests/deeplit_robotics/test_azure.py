@@ -30,17 +30,17 @@ import reachy_mini_deeplit.huggingface_realtime as hf_mod
 import reachy_mini_deeplit.deeplit_robotics.azure as azure_mod
 from reachy_mini_deeplit.config import config
 from reachy_mini_deeplit.deeplit_robotics import speakers
-from reachy_mini_deeplit.conversation_store import append_turn, saved_turns
 from reachy_mini_deeplit.deeplit_robotics.azure import USER_TEXT_REQUEST, USER_TEXT_INSTRUCTIONS, AzureHandler
+from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.conversation import GREETING_METADATA
+from reachy_mini_deeplit.deeplit_robotics.conversation_store import append_turn, recent_turns
 
 
 @pytest.fixture(autouse=True)
 def _azure(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "azure")
-    monkeypatch.setattr(config, "AZURE_OPENAI_ENDPOINT", "https://robot.openai.azure.com/")
-    monkeypatch.setattr(config, "AZURE_OPENAI_API_KEY", "azure-secret")
-    monkeypatch.setattr(config, "AZURE_OPENAI_REALTIME_DEPLOYMENT", "gpt-realtime-2.1")
+    settings.azure_endpoint, settings.azure_api_key = "https://robot.openai.azure.com/", "azure-secret"
+    settings.azure_deployment = "gpt-realtime-2.1"
     monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", None)
     monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", "auto")
     monkeypatch.setattr(config, "PROFILE_LANGUAGES", {})
@@ -135,7 +135,7 @@ async def test_an_azure_session_end_to_end(monkeypatch: pytest.MonkeyPatch) -> N
         ("user", "Salam Reachy", {"speaker": "Speaker 1"}),
         ("assistant", "Salam!", {}),
     ]
-    assert [turn.text for turn in saved_turns(None, "default")] == ["From before", "Salam Reachy", "Salam!"]
+    assert [turn.text for turn in recent_turns(None, "default")] == ["From before", "Salam Reachy", "Salam!"]
     frames = [item for item in drain(handler) if isinstance(item, tuple)]
     assert {rate for rate, _ in frames} == {16000}
     assert sum(array.size for _, array in frames) == 5 * 1600  # the tail flushed at output_audio.done
@@ -147,7 +147,7 @@ async def test_an_azure_session_end_to_end(monkeypatch: pytest.MonkeyPatch) -> N
 
 def test_azure_needs_its_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     """A missing key stops the connection with a message naming the settings, instead of a failed handshake."""
-    monkeypatch.setattr(config, "AZURE_OPENAI_API_KEY", "")
+    settings.azure_api_key = None
 
     with pytest.raises(RuntimeError, match="AZURE_OPENAI_API_KEY"):
         asyncio.run(AzureHandler(deps())._build_realtime_client())
@@ -264,7 +264,7 @@ async def test_a_side_request_that_fails_or_hears_nothing_shows_nothing(monkeypa
 
     await handler._run_realtime_session()
 
-    assert shown == [] and saved_turns(None, "default") == []
+    assert shown == [] and recent_turns(None, "default") == []
     assert handler._user_text_requests == {}
 
 

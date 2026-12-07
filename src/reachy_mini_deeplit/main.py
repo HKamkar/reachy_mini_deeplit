@@ -122,7 +122,6 @@ def run(
     # Putting these dependencies here makes the dashboard faster to load when the conversation app is installed
     from reachy_mini_deeplit.moves import MovementManager
     from reachy_mini_deeplit.config import (
-        APP_VERSION,
         HF_LOCAL_CONNECTION_MODE,
         config,
         set_instance_path,
@@ -135,7 +134,7 @@ def run(
     from reachy_mini_deeplit.startup_settings import load_startup_settings_into_runtime
 
     logger = setup_logger(args.debug)
-    logger.info("Starting Reachy Mini Deeplit %s", APP_VERSION)
+    logger.info("Starting Reachy Mini Conversation App")
     set_instance_path(instance_path)
 
     if instance_path is not None:
@@ -206,7 +205,7 @@ def run(
 
     def build_handler() -> ConversationHandler:
         """Build a Hugging Face realtime handler for the current runtime config."""
-        from reachy_mini_deeplit.deeplit_robotics import handler_class
+        from reachy_mini_deeplit.deeplit_robotics.modes import handler_class
 
         hf_connection_selection = get_hf_connection_selection()
         transport_label = (

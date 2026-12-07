@@ -15,7 +15,7 @@ from typing import Literal
 from pathlib import Path
 from dataclasses import asdict, dataclass
 
-from reachy_mini_deeplit.memory import scope_file_stem, instance_data_root, active_memory_scope
+from reachy_mini_deeplit.deeplit_robotics.memory import scope_file_stem, instance_data_root, active_memory_scope
 
 
 logger = logging.getLogger(__name__)
@@ -123,16 +123,11 @@ def recent_turns(instance_path: str | Path | None, scope: str | None) -> list[Tu
         return _split_recent(_read_turns_unlocked(turns_path))[1]
 
 
-def saved_turns(instance_path: str | Path | None, scope: str | None) -> list[Turn]:
-    """Return every turn saved word for word (not yet folded into the summary), oldest first."""
+def count_turns(instance_path: str | Path | None, scope: str | None) -> int:
+    """Return how many turns are saved word for word (not yet folded into the summary)."""
     turns_path, _ = _paths(instance_path, scope)
     with _STORE_LOCK:
-        return _read_turns_unlocked(turns_path)
-
-
-def count_turns(instance_path: str | Path | None, scope: str | None) -> int:
-    """Return how many turns are saved word for word."""
-    return len(saved_turns(instance_path, scope))
+        return len(_read_turns_unlocked(turns_path))
 
 
 def read_summary(instance_path: str | Path | None, scope: str | None) -> str:

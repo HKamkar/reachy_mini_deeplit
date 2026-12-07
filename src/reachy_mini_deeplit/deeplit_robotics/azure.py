@@ -22,10 +22,11 @@ from openai.types.realtime import (
 from websockets.exceptions import ConnectionClosed
 from openai.types.realtime.realtime_audio_formats_param import AudioPCM
 
-from reachy_mini_deeplit.config import config, get_speech_languages, parse_azure_openai_endpoint
 from reachy_mini_deeplit.prompts import get_session_language
 from reachy_mini_deeplit.tools.core_tools import ToolSpec, ToolDependencies
+from reachy_mini_deeplit.deeplit_robotics.modes import AZURE_SPEECH_LANGUAGES, parse_azure_openai_endpoint
 from reachy_mini_deeplit.deeplit_robotics.handlers import DeeplitRoboticsHandler
+from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.conversation import summarize_conversation
 
 
@@ -76,9 +77,7 @@ class AzureHandler(DeeplitRoboticsHandler):
         self._user_text_requests: dict[str, str] = {}
 
     async def _build_realtime_client(self) -> AsyncOpenAI:
-        endpoint = (config.AZURE_OPENAI_ENDPOINT or "").strip()
-        api_key = (config.AZURE_OPENAI_API_KEY or "").strip()
-        deployment = (config.AZURE_OPENAI_REALTIME_DEPLOYMENT or "").strip()
+        endpoint, api_key, deployment = settings.azure_endpoint, settings.azure_api_key, settings.azure_deployment
         if not (endpoint and api_key and deployment):
             raise RuntimeError(
                 "AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY and AZURE_OPENAI_REALTIME_DEPLOYMENT "
@@ -163,7 +162,7 @@ class AzureHandler(DeeplitRoboticsHandler):
         instructions, ask = USER_TEXT_INSTRUCTIONS, USER_TEXT_REQUEST
         language = get_session_language()
         if language != "auto":
-            name = next((choice.name for choice in get_speech_languages() if choice.code == language), language)
+            name = next((choice.name for choice in AZURE_SPEECH_LANGUAGES if choice.code == language), language)
             instructions = f"{instructions} They speak {name}."
             ask = f"{ask} It is {name}, written in {name} script."
         request: RealtimeResponseCreateParamsParam = {

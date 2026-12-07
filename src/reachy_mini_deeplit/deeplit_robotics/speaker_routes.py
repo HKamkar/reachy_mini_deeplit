@@ -13,8 +13,7 @@ from collections.abc import Callable, Awaitable
 
 from reachy_mini.io.jsonrpc import JsonRpcError
 from reachy_mini.apps.jsonrpc_server import JsonRpcServer
-from reachy_mini_deeplit.config import config, speakers_active, has_services_settings
-from reachy_mini_deeplit.settings_store import AppSettings, update_settings, apply_settings_to_runtime
+from reachy_mini_deeplit.deeplit_robotics.settings import settings, save_settings, services_ready, speakers_active
 
 
 logger = logging.getLogger(__name__)
@@ -31,8 +30,8 @@ def register_speaker_methods(
 
     def _config_json() -> dict[str, object]:
         return {
-            "enabled": bool(config.SPEAKERS_ENABLED),
-            "services_ready": has_services_settings(),
+            "enabled": settings.speakers_enabled,
+            "services_ready": services_ready(),
             "active": speakers_active(),
         }
 
@@ -44,9 +43,7 @@ def register_speaker_methods(
         if not isinstance(enabled, bool):
             raise JsonRpcError("enabled must be a boolean", reason="invalid_params", code=-32602)
         before = speakers_active()
-        apply_settings_to_runtime(
-            await asyncio.to_thread(update_settings, instance_path, AppSettings(speakers_enabled=enabled))
-        )
+        await asyncio.to_thread(save_settings, instance_path, speakers_enabled=enabled)
         if before != speakers_active():
             # The session's turn handling depends on it (on Azure the reply waits for the voice).
             await restart("speaker_settings_changed")

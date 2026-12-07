@@ -34,7 +34,7 @@ class SileroVAD:
 
     def __init__(self) -> None:
         """Download or reuse the cached Silero model and load it with a single CPU thread."""
-        model_directory = cached_assets_path("reachy_mini_conversation_app", "silero-vad", _MODEL_REVISION)
+        model_directory = cached_assets_path("reachy_mini_deeplit", "silero-vad", _MODEL_REVISION)
         with httpx.Client(follow_redirects=True, timeout=30.0) as client:
             for filename, (upstream_path, checksum) in _MODEL_FILES.items():
                 cached_file = model_directory / filename

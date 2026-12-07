@@ -36,22 +36,6 @@ def test_defaults_beside_the_daemon_config(tmp_path: Path, _config_home: Path) -
     assert resolved.is_dir()
 
 
-def test_first_start_copies_the_data_of_the_install_it_replaces(tmp_path: Path, _config_home: Path) -> None:
-    """Settings, facts and conversations saved by the conversation app carry over, once."""
-    previous = _config_home / "reachy_mini" / "conversation_app"
-    (previous / "conversations").mkdir(parents=True)
-    (previous / "settings.json").write_text('{"version": 1, "hf_connection_mode": "azure"}')
-    (previous / "conversations" / "default.jsonl").write_text('{"role": "user", "text": "hi", "at": 1}\n')
-
-    resolved = resolve_instance_path(tmp_path / "site-packages")
-
-    assert (resolved / "settings.json").read_text() == '{"version": 1, "hf_connection_mode": "azure"}'
-    assert (resolved / "conversations" / "default.jsonl").is_file()
-    (previous / "settings.json").write_text('{"version": 1, "hf_connection_mode": "deployed"}')
-    resolve_instance_path(tmp_path / "site-packages")
-    assert "azure" in (resolved / "settings.json").read_text()  # copied once, never again
-
-
 def test_env_override_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """REACHY_MINI_INSTANCE_PATH overrides the default and is created."""
     monkeypatch.setenv(INSTANCE_PATH_ENV, str(tmp_path / "mine"))

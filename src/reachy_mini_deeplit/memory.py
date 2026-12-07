@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from collections.abc import Mapping
 
 from reachy_mini_deeplit.config import config
-from reachy_mini_deeplit.profile_store import DEFAULT_PROFILE_NAME, canonical_profile_name
 
 
 logger = logging.getLogger(__name__)
@@ -20,16 +19,6 @@ SCHEMA_VERSION = 1
 MAX_FACTS = 60
 MAX_FACT_CHARS = 280
 MEMORY_FILENAME = "memory.v1.json"
-# Each personality remembers on its own; the household list is known by all of them.
-HOUSEHOLD_SCOPE = "household"
-MEMORY_DIRNAME = "memory"
-# Facts given to a session, household first, newest first: about 1,500 tokens at most.
-MEMORY_PROMPT_CHARS = 6_000
-
-
-class MemoryListFullError(Exception):
-    """A fact cannot be moved into a list that already holds ``MAX_FACTS``."""
-
 
 _STORE_LOCK = threading.Lock()
 
@@ -59,36 +48,14 @@ class ForgetMemoryResult:
     candidates: tuple[MemoryFact, ...]
 
 
-def instance_data_root(instance_path: str | Path | None = None) -> Path:
-    """Return the directory holding this app instance's memory and conversations."""
+def memory_path_for_instance(instance_path: str | Path | None = None) -> Path:
+    """Return the memory JSON path for this app instance."""
     if instance_path is not None:
-        return Path(instance_path).expanduser()
+        return Path(instance_path).expanduser() / MEMORY_FILENAME
 
     data_home = os.getenv("XDG_DATA_HOME")
     data_root = Path(data_home).expanduser() if data_home else Path.home() / ".local" / "share"
-    return data_root / "reachy_mini_deeplit"
-
-
-def active_memory_scope() -> str:
-    """Return the memory scope of the active personality."""
-    return canonical_profile_name(config.REACHY_MINI_CUSTOM_PROFILE)
-
-
-def scope_file_stem(scope: str) -> str:
-    """Return a file-name-safe form of a personality name (``user_personalities/x`` included)."""
-    return "".join(char if char.isalnum() or char in "-_." else "_" for char in scope.replace("/", "__"))
-
-
-def memory_path_for_instance(instance_path: str | Path | None = None, scope: str | None = None) -> Path:
-    """Return the memory JSON path of one personality (the active one by default) or of the household."""
-    root = instance_data_root(instance_path)
-    scope = canonical_profile_name(scope) if scope else active_memory_scope()
-    if scope == DEFAULT_PROFILE_NAME:
-        # The default personality keeps the file every personality shared before memory was split.
-        return root / MEMORY_FILENAME
-    if scope == HOUSEHOLD_SCOPE:
-        return root / MEMORY_DIRNAME / f"{HOUSEHOLD_SCOPE}.v1.json"
-    return root / MEMORY_DIRNAME / "personalities" / f"{scope_file_stem(scope)}.v1.json"
+    return data_root / "reachy_mini_deeplit" / MEMORY_FILENAME
 
 
 def normalize_memory_text(text: str) -> str:
@@ -142,13 +109,7 @@ def _read_memory_file(path: Path) -> list[MemoryFact]:
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError as exc:
-        # The next write would replace it: keep it aside, so the facts can still be recovered by hand.
-        kept = path.with_name(f"{path.name}.corrupt")
-        logger.warning("Failed to parse memory store at %s (%s); kept it as %s", path, exc, kept)
-        try:
-            path.replace(kept)
-        except OSError as move_exc:
-            logger.warning("Could not keep the unreadable memory store aside: %s", move_exc)
+        logger.warning("Failed to parse memory store at %s: %s", path, exc)
         return []
 
     if not isinstance(parsed, Mapping):
@@ -167,17 +128,14 @@ def _read_memory_file(path: Path) -> list[MemoryFact]:
 
 
 def _write_memory_file(path: Path, facts: list[MemoryFact]) -> None:
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "version": SCHEMA_VERSION,
         "facts": [fact.to_json() for fact in facts[:MAX_FACTS]],
     }
     tmp_path = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        # Facts can be about the people in the house: readable by the app's own user only.
-        descriptor = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+        tmp_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         tmp_path.replace(path)
     finally:
         try:
@@ -186,19 +144,19 @@ def _write_memory_file(path: Path, facts: list[MemoryFact]) -> None:
             pass
 
 
-def list_memory_facts(instance_path: str | Path | None = None, scope: str | None = None) -> list[MemoryFact]:
-    """Return one list's facts (the active personality's by default), newest first."""
+def list_memory_facts(instance_path: str | Path | None = None) -> list[MemoryFact]:
+    """Return stored memory facts, newest first."""
     with _STORE_LOCK:
-        return list(_read_memory_file(memory_path_for_instance(instance_path, scope)))
+        return list(_read_memory_file(memory_path_for_instance(instance_path)))
 
 
-def add_memory_fact(instance_path: str | Path | None, text: str, scope: str | None = None) -> MemoryFact | None:
+def add_memory_fact(instance_path: str | Path | None, text: str) -> MemoryFact | None:
     """Store one short fact, deduplicating exact case-insensitive matches."""
     normalized = normalize_memory_text(text)
     if not normalized:
         return None
 
-    path = memory_path_for_instance(instance_path, scope)
+    path = memory_path_for_instance(instance_path)
     with _STORE_LOCK:
         facts = _read_memory_file(path)
         existing = next((fact for fact in facts if fact.text.lower() == normalized.lower()), None)
@@ -215,10 +173,9 @@ def forget_memory_fact(
     *,
     query: str | None = None,
     fact_id: str | None = None,
-    scope: str | None = None,
 ) -> ForgetMemoryResult:
     """Remove a fact by id, or by case-insensitive substring query."""
-    path = memory_path_for_instance(instance_path, scope)
+    path = memory_path_for_instance(instance_path)
     with _STORE_LOCK:
         facts = _read_memory_file(path)
 
@@ -238,33 +195,11 @@ def forget_memory_fact(
         return ForgetMemoryResult(removed=removed, candidates=candidates)
 
 
-def clear_memory_facts(instance_path: str | Path | None = None, scope: str | None = None) -> None:
-    """Remove all facts of one list (the active personality's by default)."""
-    path = memory_path_for_instance(instance_path, scope)
+def clear_memory_facts(instance_path: str | Path | None = None) -> None:
+    """Remove all stored memory facts."""
+    path = memory_path_for_instance(instance_path)
     with _STORE_LOCK:
         _write_memory_file(path, [])
-
-
-def move_memory_fact(instance_path: str | Path | None, fact_id: str, *, source: str, target: str) -> MemoryFact | None:
-    """Move one fact to another list, keeping its id and date; None when it is not in ``source``.
-
-    Raises ``MemoryListFullError`` rather than push a fact out of a full list.
-    """
-    source_path = memory_path_for_instance(instance_path, source)
-    target_path = memory_path_for_instance(instance_path, target)
-    with _STORE_LOCK:
-        source_facts = _read_memory_file(source_path)
-        fact = next((candidate for candidate in source_facts if candidate.id == fact_id), None)
-        if fact is None or source_path == target_path:
-            return fact
-        target_facts = [
-            candidate for candidate in _read_memory_file(target_path) if candidate.text.lower() != fact.text.lower()
-        ]
-        if len(target_facts) >= MAX_FACTS:
-            raise MemoryListFullError(f"{target} already holds {MAX_FACTS} facts")
-        _write_memory_file(target_path, sorted([fact, *target_facts], key=lambda f: f.created_at, reverse=True))
-        _write_memory_file(source_path, [candidate for candidate in source_facts if candidate.id != fact_id])
-        return fact
 
 
 def format_memory_for_prompt(instance_path: str | Path | None = None) -> str:
@@ -272,34 +207,15 @@ def format_memory_for_prompt(instance_path: str | Path | None = None) -> str:
     if not config.MEMORY_ENABLED:
         return ""
 
-    household = list_memory_facts(instance_path, HOUSEHOLD_SCOPE)
-    own = list_memory_facts(instance_path)
-    if not household and not own:
+    facts = list_memory_facts(instance_path)
+    if not facts:
         return ""
 
-    budget = MEMORY_PROMPT_CHARS
-    sections: list[tuple[str, list[str]]] = []
-    for title, facts in (
-        ("About the household and the people in it, known by every personality:", household),
-        ("From your own conversations:", own),
-    ):
-        kept = []
-        for fact in facts:  # newest first, so the budget drops the oldest
-            if len(fact.text) > budget:
-                break
-            kept.append(f"- {fact.text}")
-            budget -= len(fact.text)
-        if kept:
-            sections.append((title, kept))
-
-    lines = ["Things you remember (use this context naturally, do not recite the lists verbatim):"]
-    for title, bullets in sections:
-        lines.append(title)
-        lines.extend(bullets)
-    return "\n".join(lines)
-
-
-def delete_memory_list(instance_path: str | Path | None, scope: str) -> None:
-    """Delete one personality's facts file, when the personality itself is deleted."""
-    with _STORE_LOCK:
-        memory_path_for_instance(instance_path, scope).unlink(missing_ok=True)
+    bullets = "\n".join(f"- {fact.text}" for fact in facts)
+    return "\n".join(
+        [
+            "Things you remember about the user (use this context naturally,",
+            "do not recite the list verbatim):",
+            bullets,
+        ]
+    )

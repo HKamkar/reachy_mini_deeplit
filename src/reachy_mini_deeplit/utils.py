@@ -7,7 +7,7 @@ from typing import Optional
 
 def parse_args() -> tuple[argparse.Namespace, list]:  # type: ignore
     """Parse command line arguments."""
-    parser = argparse.ArgumentParser("Reachy Mini Deeplit")
+    parser = argparse.ArgumentParser("Reachy Mini Conversation App")
     parser.add_argument("--no-camera", default=False, action="store_true", help="Disable camera usage")
     parser.add_argument(
         "--ui",

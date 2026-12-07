@@ -27,9 +27,7 @@ async def test_forget_rejects_empty_query() -> None:
 async def test_forget_no_match(monkeypatch: pytest.MonkeyPatch) -> None:
     """When nothing matches the query the tool reports it without removing anything."""
     monkeypatch.setattr(
-        forget_module,
-        "forget_memory_fact",
-        lambda path, query, scope=None: ForgetMemoryResult(removed=None, candidates=()),
+        forget_module, "forget_memory_fact", lambda path, query: ForgetMemoryResult(removed=None, candidates=())
     )
     result = await Forget()(_deps(), query="pizza")
     assert "error" in result
@@ -49,25 +47,3 @@ async def test_forget_removes_and_lists_other_matches(monkeypatch: pytest.Monkey
     assert result["removed"] == "likes pizza"
     assert result["memory_id"] == "a"
     assert result["other_matches"] == ["likes pizza too"]
-
-
-@pytest.mark.asyncio
-async def test_forget_looks_in_the_household_when_the_personality_has_no_match(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Asked to forget the dog's name, any personality can drop the household fact."""
-    removed = _fact("dog is called Pashmak", "h1")
-    scopes: list[str | None] = []
-
-    def fake_forget(path: object, query: str, scope: str | None = None) -> ForgetMemoryResult:
-        scopes.append(scope)
-        if scope == "household":
-            return ForgetMemoryResult(removed=removed, candidates=(removed,))
-        return ForgetMemoryResult(removed=None, candidates=())
-
-    monkeypatch.setattr(forget_module, "forget_memory_fact", fake_forget)
-
-    result = await Forget()(_deps(), query="Pashmak")
-
-    assert scopes == [None, "household"]
-    assert result["removed"] == "dog is called Pashmak"

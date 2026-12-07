@@ -418,7 +418,7 @@ def test_saved_tool_change_reports_success_when_runtime_reload_fails(
         {"profile": "default", "enabled_tools": ["dance"]},
     )
 
-    assert "Restart Reachy Mini Deeplit" in response["result"]["message"]
+    assert "Restart the conversation app" in response["result"]["message"]
     assert read_profile_tool_override("default", instance_path) == ["dance"]
 
 

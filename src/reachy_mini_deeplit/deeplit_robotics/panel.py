@@ -8,8 +8,8 @@ reconnect of the same personality shows nothing again. Forgetting the shown conv
 from typing import TYPE_CHECKING
 from collections.abc import Callable
 
-from reachy_mini_deeplit.memory import active_memory_scope
 from reachy_mini_deeplit.conversation_handler import ConversationHandler
+from reachy_mini_deeplit.deeplit_robotics.memory import active_memory_scope
 from reachy_mini_deeplit.deeplit_robotics.handlers import DeeplitRoboticsHandler
 
 

@@ -1,8 +1,6 @@
 """Tests for the instance settings store."""
 
-import os
 import json
-import stat
 from pathlib import Path
 
 import pytest
@@ -125,32 +123,3 @@ def test_load_leaves_unset_fields_to_the_environment(
     load_settings_into_runtime(tmp_path)
 
     assert config.REALTIME_TRANSCRIPTION_LANGUAGE == expected_language
-
-
-def test_azure_settings_round_trip_and_reach_the_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The Azure OpenAI endpoint, deployment and key saved from the page win over the environment."""
-    for name in ("AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_REALTIME_DEPLOYMENT"):
-        monkeypatch.setattr(config, name, "from-env")
-    changes = AppSettings(
-        azure_endpoint="https://robot.openai.azure.com",
-        azure_deployment="gpt-realtime-2.1-mini",
-        azure_api_key="azure-secret",
-    )
-
-    update_settings(tmp_path, changes)
-    load_settings_into_runtime(tmp_path)
-
-    assert read_settings(tmp_path) == changes
-    assert (config.AZURE_OPENAI_ENDPOINT, config.AZURE_OPENAI_REALTIME_DEPLOYMENT, config.AZURE_OPENAI_API_KEY) == (
-        "https://robot.openai.azure.com",
-        "gpt-realtime-2.1-mini",
-        "azure-secret",
-    )
-
-
-@pytest.mark.skipif(os.name != "posix", reason="file modes are POSIX-only")
-def test_settings_file_is_readable_by_its_owner_only(tmp_path: Path) -> None:
-    """The settings file can hold the Azure OpenAI key, so other users on the robot cannot read it."""
-    update_settings(tmp_path, AppSettings(azure_api_key="azure-secret"))
-
-    assert stat.S_IMODE((tmp_path / "settings.json").stat().st_mode) == 0o600

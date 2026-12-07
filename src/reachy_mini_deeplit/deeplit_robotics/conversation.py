@@ -21,8 +21,8 @@ from openai.types.realtime import (
 )
 
 from reachy_mini_deeplit.config import config
-from reachy_mini_deeplit.memory import active_memory_scope
-from reachy_mini_deeplit.conversation_store import (
+from reachy_mini_deeplit.deeplit_robotics.memory import active_memory_scope
+from reachy_mini_deeplit.deeplit_robotics.conversation_store import (
     Turn,
     TurnRole,
     append_turn,

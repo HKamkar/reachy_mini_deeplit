@@ -29,7 +29,7 @@ import numpy as np
 from numpy.typing import NDArray
 from openai.types.realtime import RealtimeServerEvent, RealtimeConversationItemSystemMessageParam
 
-from reachy_mini_deeplit.config import config, speakers_active
+from reachy_mini_deeplit.deeplit_robotics.settings import settings, speakers_active
 
 
 if TYPE_CHECKING:
@@ -188,7 +188,7 @@ class RecognitionClient:
 
 def services_client() -> RecognitionClient | None:
     """Return a client for Deeplit's services (one address and key for all), or None when they are not set up."""
-    url, key = (config.SERVICES_URL or "").strip(), (config.SERVICES_API_KEY or "").strip()
+    url, key = settings.services_url, settings.services_api_key
     return RecognitionClient(url, key) if url and key else None
 
 

@@ -22,12 +22,9 @@ from reachy_mini.apps.jsonrpc_server import JsonRpcServer
 from reachy_mini.media.media_manager import MediaBackend
 from reachy_mini_deeplit.config import (
     HF_BACKEND,
-    APP_VERSION,
     LOCKED_PROFILE,
     GESTURES_LEVELS,
-    AZURE_CONNECTION_MODE,
     HF_REALTIME_WS_URL_ENV,
-    DEEPLIT_CONNECTION_MODE,
     HF_LOCAL_CONNECTION_MODE,
     HF_DEPLOYED_CONNECTION_MODE,
     config,
@@ -36,13 +33,11 @@ from reachy_mini_deeplit.config import (
     set_custom_profile,
     get_available_voices,
     get_hf_direct_ws_url,
-    has_services_settings,
     build_hf_direct_ws_url,
     has_hf_realtime_target,
     parse_hf_direct_target,
     normalize_gestures_level,
     get_hf_connection_selection,
-    parse_azure_openai_endpoint,
     refresh_runtime_config_from_env,
 )
 from reachy_mini_deeplit.prompts import get_session_voice, get_session_language, get_session_instructions
@@ -58,9 +53,7 @@ from reachy_mini_deeplit.settings_store import (
     apply_settings_to_runtime,
     load_settings_into_runtime,
 )
-from reachy_mini_deeplit.speaker_routes import register_speaker_methods
 from reachy_mini_deeplit.language_routes import LanguageScope, register_language_methods
-from reachy_mini_deeplit.services_routes import register_services_methods
 from reachy_mini_deeplit.startup_settings import read_startup_settings, write_startup_settings
 from reachy_mini_deeplit.tools.core_tools import ToolDependencies, initialize_tools
 from reachy_mini_deeplit.nfc_daemon_client import NO_BOARD
@@ -78,6 +71,7 @@ from reachy_mini_deeplit.conversation_handler import (
     ConversationHandler,
 )
 from reachy_mini_deeplit.deeplit_robotics.panel import ConversationPanel
+from reachy_mini_deeplit.deeplit_robotics.routes import register_deeplit_robotics_methods
 
 
 try:
@@ -464,7 +458,7 @@ class LocalStream:
         """Persist one setting and reconnect the backend so it takes effect."""
         self._save_settings(changes)
         if not self._can_rebuild_handler():
-            return "Saved. Restart Reachy Mini Deeplit to apply it."
+            return "Saved. Restart Reachy Mini Conversation to apply it."
         self._mark_restart_requested(reason)
         return "Saved. Reconnecting the conversation to apply it."
 
@@ -672,7 +666,6 @@ class LocalStream:
             has_hf_connection = hf_connection_selection.has_target
             backend_connection = self._backend_connection_status()
             return {
-                "app_version": APP_VERSION,
                 "backend": HF_BACKEND,
                 "has_key": has_hf_connection,
                 "has_hf_session_url": bool(hf_session_url),
@@ -681,10 +674,6 @@ class LocalStream:
                 "hf_connection_mode": hf_connection_selection.mode,
                 "hf_direct_host": hf_direct_host,
                 "hf_direct_port": hf_direct_port,
-                # The key itself never leaves the robot; the page only learns whether one is saved.
-                "azure_endpoint": (config.AZURE_OPENAI_ENDPOINT or "").strip() or None,
-                "azure_deployment": (config.AZURE_OPENAI_REALTIME_DEPLOYMENT or "").strip() or None,
-                "has_azure_api_key": bool((config.AZURE_OPENAI_API_KEY or "").strip()),
                 "can_proceed": has_hf_connection,
                 "can_proceed_with_hf": has_hf_connection,
                 "requires_restart": not self._can_rebuild_handler(),
@@ -780,52 +769,6 @@ class LocalStream:
                         "missing Hugging Face session url", reason="missing_hf_session_url", code=-32602
                     )
                 self._persist_hf_allocator_connection()
-            elif hf_mode == AZURE_CONNECTION_MODE:
-                # Empty fields keep what is saved (or set in the .env), so the key is typed once and never sent back.
-                azure_endpoint = str(params.get("azure_endpoint") or "").strip() or None
-                azure_deployment = str(params.get("azure_deployment") or "").strip() or None
-                azure_api_key = str(params.get("azure_api_key") or "").strip() or None
-                if azure_endpoint is not None:
-                    try:
-                        parse_azure_openai_endpoint(azure_endpoint)
-                    except ValueError as exc:
-                        raise JsonRpcError(
-                            "Azure OpenAI endpoint must start with https://",
-                            reason="invalid_azure_endpoint",
-                            code=-32602,
-                        ) from exc
-                missing = [
-                    label
-                    for label, value in (
-                        ("endpoint", azure_endpoint or config.AZURE_OPENAI_ENDPOINT),
-                        ("deployment", azure_deployment or config.AZURE_OPENAI_REALTIME_DEPLOYMENT),
-                        ("API key", azure_api_key or config.AZURE_OPENAI_API_KEY),
-                    )
-                    if not (value or "").strip()
-                ]
-                if missing:
-                    raise JsonRpcError(
-                        f"Azure OpenAI {', '.join(missing)} required",
-                        reason="missing_azure_config",
-                        code=-32602,
-                    )
-                self._save_settings(
-                    AppSettings(
-                        hf_connection_mode=AZURE_CONNECTION_MODE,
-                        azure_endpoint=azure_endpoint,
-                        azure_deployment=azure_deployment,
-                        azure_api_key=azure_api_key,
-                    )
-                )
-            elif hf_mode == DEEPLIT_CONNECTION_MODE:
-                # Deeplit voice uses the Deeplit services address and key, saved in their own section.
-                if not (has_services_settings() or (config.DEEPLIT_VOICE_WS_URL or "").strip()):
-                    raise JsonRpcError(
-                        "Deeplit voice needs the Deeplit services address and API key",
-                        reason="missing_services_config",
-                        code=-32602,
-                    )
-                self._save_settings(AppSettings(hf_connection_mode=DEEPLIT_CONNECTION_MODE))
             else:
                 raise JsonRpcError("invalid Hugging Face mode", reason="invalid_hf_mode", code=-32602)
 
@@ -833,7 +776,7 @@ class LocalStream:
                 self._mark_restart_requested("backend_config_changed")
                 message = "Connection saved. Reconnecting backend."
             else:
-                message = "Connection saved. Restart Reachy Mini Deeplit from the desktop app to apply it."
+                message = "Connection saved. Restart Reachy Mini Conversation from the desktop app to apply it."
             return {"ok": True, "message": message, **_status_payload()}
 
         def _rpc_speech_config(params: dict[str, object]) -> dict[str, object]:
@@ -930,21 +873,9 @@ class LocalStream:
                 instance_path=self._instance_path,
                 set_enabled=self._set_memory_enabled,
                 refresh_instructions=self._refresh_instructions,
-                forget_live_conversation=self._conversation_panel.forget,
             )
         except Exception:
             logger.exception("Failed to register memory methods; memory settings will be unavailable")
-
-        try:
-            register_services_methods(rpc, instance_path=self._instance_path, restart=self.request_backend_restart)
-            register_speaker_methods(
-                rpc,
-                instance_path=self._instance_path,
-                get_handler=lambda: self.handler,
-                restart=self.request_backend_restart,
-            )
-        except Exception:
-            logger.exception("Failed to register services and speaker methods; those pages will be unavailable")
 
         try:
             register_language_methods(rpc, set_language=self._set_language)
@@ -967,6 +898,7 @@ class LocalStream:
         except Exception:
             logger.exception("Failed to start the NFC reader; accessory personalities will be unavailable")
 
+        register_deeplit_robotics_methods(self, rpc)
         self._settings_initialized = True
 
     async def _run_handler_startup_loop(self) -> None:

@@ -6,7 +6,6 @@ import logging
 from pathlib import Path
 from dataclasses import dataclass
 from urllib.parse import urlsplit, parse_qsl, urlunsplit
-from importlib.metadata import PackageNotFoundError, version
 from importlib.resources import files
 
 from dotenv import find_dotenv, load_dotenv
@@ -88,42 +87,6 @@ HF_SPEECH_LANGUAGES: tuple[SpeechLanguage, ...] = (
     SpeechLanguage("ko", "Korean", "한국어", "🇰🇷"),
 )
 
-# Languages offered with Azure OpenAI realtime. OpenAI publishes no fixed list (its transcription
-# rejects codes it cannot handle), so these are widely spoken ones its models hear and speak well,
-# without flags: a flag names a country, not a language. Any other ISO 639-1 code works from the .env.
-AZURE_SPEECH_LANGUAGES: tuple[SpeechLanguage, ...] = (
-    SpeechLanguage("ar", "Arabic", "العربية", ""),
-    SpeechLanguage("zh", "Chinese", "中文", ""),
-    SpeechLanguage("cs", "Czech", "Čeština", ""),
-    SpeechLanguage("da", "Danish", "Dansk", ""),
-    SpeechLanguage("nl", "Dutch", "Nederlands", ""),
-    SpeechLanguage("en", "English", "English", ""),
-    SpeechLanguage("fi", "Finnish", "Suomi", ""),
-    SpeechLanguage("fr", "French", "Français", ""),
-    SpeechLanguage("de", "German", "Deutsch", ""),
-    SpeechLanguage("el", "Greek", "Ελληνικά", ""),
-    SpeechLanguage("he", "Hebrew", "עברית", ""),
-    SpeechLanguage("hi", "Hindi", "हिन्दी", ""),
-    SpeechLanguage("hu", "Hungarian", "Magyar", ""),
-    SpeechLanguage("id", "Indonesian", "Bahasa Indonesia", ""),
-    SpeechLanguage("it", "Italian", "Italiano", ""),
-    SpeechLanguage("ja", "Japanese", "日本語", ""),
-    SpeechLanguage("ko", "Korean", "한국어", ""),
-    SpeechLanguage("no", "Norwegian", "Norsk", ""),
-    SpeechLanguage("fa", "Persian", "فارسی", ""),
-    SpeechLanguage("pl", "Polish", "Polski", ""),
-    SpeechLanguage("pt", "Portuguese", "Português", ""),
-    SpeechLanguage("ro", "Romanian", "Română", ""),
-    SpeechLanguage("ru", "Russian", "Русский", ""),
-    SpeechLanguage("es", "Spanish", "Español", ""),
-    SpeechLanguage("sv", "Swedish", "Svenska", ""),
-    SpeechLanguage("th", "Thai", "ไทย", ""),
-    SpeechLanguage("tr", "Turkish", "Türkçe", ""),
-    SpeechLanguage("uk", "Ukrainian", "Українська", ""),
-    SpeechLanguage("ur", "Urdu", "اردو", ""),
-    SpeechLanguage("vi", "Vietnamese", "Tiếng Việt", ""),
-)
-
 HF_BACKEND = "huggingface"
 HF_REALTIME_CONNECTION_MODE_ENV = "HF_REALTIME_CONNECTION_MODE"
 HF_REALTIME_WS_URL_ENV = "HF_REALTIME_WS_URL"
@@ -131,100 +94,9 @@ REALTIME_TRANSCRIPTION_LANGUAGE_ENV = "REALTIME_TRANSCRIPTION_LANGUAGE"
 MEMORY_ENABLED_ENV = "REACHY_MINI_MEMORY_ENABLED"
 CAMERA_ENABLED_ENV = "REACHY_MINI_CAMERA_ENABLED"
 INSTANCE_PATH_ENV = "REACHY_MINI_INSTANCE_PATH"
-try:
-    APP_VERSION = version("reachy_mini_deeplit")
-except PackageNotFoundError:  # running from a source tree that was never installed
-    APP_VERSION = "unknown"
-
-# Where the app keeps its data, beside the daemon's config. Pollen's conversation app uses the
-# folder below; the first start of this app copies it, so an earlier install's settings carry over.
-INSTANCE_DIRNAME = "deeplit"
-PREVIOUS_INSTANCE_DIRNAME = "conversation_app"
-
 HF_LOCAL_CONNECTION_MODE = "local"
 HF_DEPLOYED_CONNECTION_MODE = "deployed"
 HF_REALTIME_SESSION_PROXY_URL = "https://pollen-robotics-reachy-mini-realtime-url.hf.space/session"
-
-# Azure OpenAI realtime: a speech-to-speech model on the user's own Azure deployment.
-AZURE_CONNECTION_MODE = "azure"
-AZURE_OPENAI_ENDPOINT_ENV = "AZURE_OPENAI_ENDPOINT"
-AZURE_OPENAI_API_KEY_ENV = "AZURE_OPENAI_API_KEY"
-# Deeplit's own cloud services (services/deeplit_recognition today): one address and one key for all of them,
-# each at its own path (/v1/voiceprint, ...). The DEEPLIT_RECOGNITION_* names are 1.1.0's, still read.
-SERVICES_URL_ENV = "DEEPLIT_SERVICES_URL"
-SERVICES_API_KEY_ENV = "DEEPLIT_SERVICES_API_KEY"
-
-
-def _env_first(*names: str) -> str | None:
-    """Return the first of these environment variables that is set."""
-    return next((os.environ[name] for name in names if os.environ.get(name)), None)
-
-
-AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV = "AZURE_OPENAI_REALTIME_DEPLOYMENT"
-# The OpenAI Realtime voices, the only ones Azure OpenAI realtime offers.
-AZURE_AVAILABLE_VOICES: list[str] = [
-    "alloy",
-    "ash",
-    "ballad",
-    "cedar",
-    "coral",
-    "echo",
-    "marin",
-    "sage",
-    "shimmer",
-    "verse",
-]
-AZURE_DEFAULT_VOICE = "cedar"
-# The OpenAI voice that stands in for each Hugging Face voice on Azure, so a personality keeps its
-# gender and character. Genders and characters from the Qwen3-TTS model card; OpenAI voices placed
-# by their median pitch measured on gpt-realtime-2.1-mini: female shimmer 255 Hz, coral 250, sage 229,
-# marin 211; male echo 123, ash 137, cedar 157. alloy, ballad and verse (167-198 Hz) are left to
-# explicit choice, as their pitch does not settle it.
-AZURE_VOICE_FOR_HF_VOICE: dict[str, str] = {
-    "Serena": "marin",  # warm, gentle young female
-    "Vivian": "coral",  # bright, slightly edgy young female
-    "Ono_Anna": "shimmer",  # playful, light female
-    "Sohee": "sage",  # warm female, rich emotion
-    "Aiden": "cedar",  # sunny American male
-    "Ryan": "ash",  # dynamic male
-    "Dylan": "ash",  # youthful male
-    "Eric": "echo",  # lively, slightly husky male
-    "Uncle_Fu": "echo",  # seasoned male, low and mellow
-}
-# Deeplit voice: Deeplit's own speech-to-speech server (services/deeplit_voice), reached at the Deeplit services
-# address, path /v1/realtime, with the services key. DEEPLIT_VOICE_WS_URL points the app at another server (tests).
-DEEPLIT_CONNECTION_MODE = "deeplit"
-DEEPLIT_VOICE_WS_URL_ENV = "DEEPLIT_VOICE_WS_URL"
-DEEPLIT_VOICE_PATH = "/v1/realtime"
-# The voices of Azure OpenAI's tts model, which the Deeplit voice server speaks with.
-DEEPLIT_AVAILABLE_VOICES: list[str] = ["alloy", "echo", "fable", "nova", "onyx", "shimmer"]
-DEEPLIT_DEFAULT_VOICE = "nova"
-# The tts voice that stands in for each Hugging Face voice (and each Azure realtime voice), keeping its gender:
-# female nova (bright) and shimmer (soft), male echo (warm), onyx (deep) and fable (light), alloy neutral.
-DEEPLIT_VOICE_FOR_VOICE: dict[str, str] = {
-    "Serena": "shimmer",  # warm, gentle young female
-    "Vivian": "nova",  # bright, slightly edgy young female
-    "Ono_Anna": "nova",  # playful, light female
-    "Sohee": "shimmer",  # warm female, rich emotion
-    "Aiden": "echo",  # sunny American male
-    "Ryan": "onyx",  # dynamic male
-    "Dylan": "fable",  # youthful male
-    "Eric": "echo",  # lively, slightly husky male
-    "Uncle_Fu": "onyx",  # seasoned male, low and mellow
-    "marin": "shimmer",
-    "coral": "nova",
-    "sage": "shimmer",
-    "cedar": "echo",
-    "ash": "onyx",
-    "ballad": "fable",
-    "verse": "alloy",
-}
-CONNECTION_MODES = (
-    HF_DEPLOYED_CONNECTION_MODE,
-    HF_LOCAL_CONNECTION_MODE,
-    AZURE_CONNECTION_MODE,
-    DEEPLIT_CONNECTION_MODE,
-)
 
 
 @dataclass(frozen=True)
@@ -324,13 +196,15 @@ def resolve_app_timeout_minutes() -> float | None:
 
 def normalize_hf_connection_mode(value: str | None) -> str | None:
     """Normalize the Hugging Face connection mode, if explicitly configured."""
+    from reachy_mini_deeplit.deeplit_robotics.modes import MODES  # not at the top: it imports this module
+
     candidate = (value or "").strip().lower()
     if not candidate:
         return None
 
-    if candidate not in CONNECTION_MODES:
+    if candidate not in {HF_LOCAL_CONNECTION_MODE, HF_DEPLOYED_CONNECTION_MODE, *MODES}:
         logger.warning(
-            "Invalid %s=%r. Expected deployed, local, azure or deeplit.",
+            "Invalid %s=%r. Expected local or deployed.",
             HF_REALTIME_CONNECTION_MODE_ENV,
             value,
         )
@@ -412,16 +286,6 @@ def parse_hf_direct_target(ws_url: str | None) -> tuple[str | None, int | None]:
 def build_hf_direct_ws_url(host: str, port: int) -> str:
     """Build the direct Hugging Face realtime websocket URL used by the app."""
     return f"ws://{host}:{port}/v1/realtime"
-
-
-def parse_azure_openai_endpoint(endpoint: str) -> tuple[str, str]:
-    """Return the HTTPS and WSS base URLs of an Azure OpenAI resource's v1 API."""
-    parsed = urlsplit(endpoint.strip())
-    if parsed.scheme.lower() != "https" or not parsed.netloc:
-        raise ValueError(f"Expected {AZURE_OPENAI_ENDPOINT_ENV} to be an https:// URL, got: {endpoint}")
-    # Accept the resource endpoint as the portal shows it, with or without the /openai/v1 suffix.
-    path = parsed.path.rstrip("/").removesuffix("/openai/v1") + "/openai/v1"
-    return urlunsplit(("https", parsed.netloc, path, "", "")), urlunsplit(("wss", parsed.netloc, path, "", ""))
 
 
 def _collect_profile_names(profiles_root: Path) -> set[str]:
@@ -510,7 +374,6 @@ class Config:
     # Deliberately ignore HF_REALTIME_SESSION_URL from the environment; the app-managed proxy is HF_DEFAULTS.session_url.
     HF_REALTIME_SESSION_URL = HF_DEFAULTS.session_url
     HF_REALTIME_WS_URL = os.getenv(HF_REALTIME_WS_URL_ENV)
-    DEEPLIT_VOICE_WS_URL = os.getenv(DEEPLIT_VOICE_WS_URL_ENV)
     REALTIME_TRANSCRIPTION_LANGUAGE = normalize_transcription_language(os.getenv(REALTIME_TRANSCRIPTION_LANGUAGE_ENV))
     # Languages saved for one personality, keyed by canonical profile name; they win over the one above.
     PROFILE_LANGUAGES: dict[str, str] = {}
@@ -521,12 +384,6 @@ class Config:
     GESTURES_ENABLED = _env_flag("GESTURES_ENABLED", default=True)
     GESTURES_LEVEL = _env_gestures_level()
     HF_TOKEN = os.getenv("HF_TOKEN")  # Optional, falls back to hf auth login if not set
-    AZURE_OPENAI_ENDPOINT = os.getenv(AZURE_OPENAI_ENDPOINT_ENV)
-    AZURE_OPENAI_API_KEY = os.getenv(AZURE_OPENAI_API_KEY_ENV)
-    SERVICES_URL = _env_first(SERVICES_URL_ENV, "DEEPLIT_RECOGNITION_URL")
-    SERVICES_API_KEY = _env_first(SERVICES_API_KEY_ENV, "DEEPLIT_RECOGNITION_API_KEY")
-    SPEAKERS_ENABLED = _env_flag("DEEPLIT_SPEAKERS_ENABLED", default=True)
-    AZURE_OPENAI_REALTIME_DEPLOYMENT = os.getenv(AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV)
 
     logger.debug(
         "HF mode: %s, HF session URL set: %s, HF direct URL set: %s",
@@ -635,17 +492,10 @@ def refresh_runtime_config_from_env() -> None:
     # Deliberately ignore HF_REALTIME_SESSION_URL from the environment; the app-managed proxy is HF_DEFAULTS.session_url.
     config.HF_REALTIME_SESSION_URL = HF_DEFAULTS.session_url
     config.HF_REALTIME_WS_URL = os.getenv(HF_REALTIME_WS_URL_ENV)
-    config.DEEPLIT_VOICE_WS_URL = os.getenv(DEEPLIT_VOICE_WS_URL_ENV)
     config.REALTIME_TRANSCRIPTION_LANGUAGE = normalize_transcription_language(
         os.getenv(REALTIME_TRANSCRIPTION_LANGUAGE_ENV)
     )
     config.HF_TOKEN = os.getenv("HF_TOKEN")
-    config.AZURE_OPENAI_ENDPOINT = os.getenv(AZURE_OPENAI_ENDPOINT_ENV)
-    config.AZURE_OPENAI_API_KEY = os.getenv(AZURE_OPENAI_API_KEY_ENV)
-    config.SERVICES_URL = _env_first(SERVICES_URL_ENV, "DEEPLIT_RECOGNITION_URL")
-    config.SERVICES_API_KEY = _env_first(SERVICES_API_KEY_ENV, "DEEPLIT_RECOGNITION_API_KEY")
-    config.SPEAKERS_ENABLED = _env_flag("DEEPLIT_SPEAKERS_ENABLED", default=True)
-    config.AZURE_OPENAI_REALTIME_DEPLOYMENT = os.getenv(AZURE_OPENAI_REALTIME_DEPLOYMENT_ENV)
     config.REACHY_MINI_CUSTOM_PROFILE = LOCKED_PROFILE or os.getenv("REACHY_MINI_CUSTOM_PROFILE")
     config.MEMORY_ENABLED = _env_flag(MEMORY_ENABLED_ENV, default=True)
     config.CAMERA_ENABLED = _env_flag(CAMERA_ENABLED_ENV, default=True)
@@ -703,18 +553,10 @@ def resolve_instance_path(legacy: Path) -> Path:
     falls back: a bad path must not stop the robot from talking.
     """
     override = os.getenv(INSTANCE_PATH_ENV)
-    config_root = Path(user_config_dir("reachy_mini"))
-    target = Path(override).expanduser() if override else config_root / INSTANCE_DIRNAME
-    previous = config_root / PREVIOUS_INSTANCE_DIRNAME
+    target = Path(override).expanduser() if override else Path(user_config_dir("reachy_mini")) / "deeplit"
     try:
-        if not override and not target.exists() and previous.is_dir():
-            # Settings (the Azure key included), facts and conversations of the install this app replaces.
-            shutil.copytree(previous, target)
-            logger.info("Copied the data of %s to %s", previous, target)
         target.mkdir(parents=True, exist_ok=True)
-        if os.name == "posix":
-            # Settings hold the Azure key, memory holds what the household said: the app's user only.
-            target.chmod(0o700)
+        target.chmod(0o700)  # settings hold keys, memory what the household said: for the app's user only
         _migrate_instance_data(legacy, target)
     except OSError as exc:
         logger.warning("Instance path %s is unusable (%s); falling back to %s", target, exc, legacy)
@@ -722,71 +564,18 @@ def resolve_instance_path(legacy: Path) -> Path:
     return target
 
 
-def has_services_settings() -> bool:
-    """Return whether Deeplit's cloud services have an address and a key."""
-    return bool((config.SERVICES_URL or "").strip() and (config.SERVICES_API_KEY or "").strip())
-
-
-def speakers_active() -> bool:
-    """Return whether the robot tells voices apart: switched on, with the services set up."""
-    return bool(config.SPEAKERS_ENABLED) and has_services_settings()
-
-
-def is_azure_connection() -> bool:
-    """Return whether the Azure OpenAI realtime backend is selected."""
-    return getattr(config, "HF_REALTIME_CONNECTION_MODE", None) == AZURE_CONNECTION_MODE
-
-
-def is_deeplit_voice_connection() -> bool:
-    """Return whether Deeplit's own speech-to-speech server is selected."""
-    return getattr(config, "HF_REALTIME_CONNECTION_MODE", None) == DEEPLIT_CONNECTION_MODE
-
-
-def get_deeplit_voice_ws_url() -> str | None:
-    """Return the Deeplit voice server's websocket address: the test override, else the services address."""
-    override = (getattr(config, "DEEPLIT_VOICE_WS_URL", None) or "").strip()
-    if override:
-        return override
-    base = (config.SERVICES_URL or "").strip().rstrip("/")
-    scheme, separator, rest = base.partition("://")
-    if not separator or not rest:
-        return None
-    websocket_scheme = {"https": "wss", "http": "ws"}.get(scheme.lower(), scheme.lower())
-    return f"{websocket_scheme}://{rest}{DEEPLIT_VOICE_PATH}"
-
-
 def get_available_voices() -> list[str]:
-    """Return the voices the selected backend offers."""
-    if is_deeplit_voice_connection():
-        return list(DEEPLIT_AVAILABLE_VOICES)
-    return list(AZURE_AVAILABLE_VOICES if is_azure_connection() else HF_AVAILABLE_VOICES)
+    """Return the curated Hugging Face voice list."""
+    from reachy_mini_deeplit.deeplit_robotics.modes import current_mode  # not at the top: it imports this module
+
+    return list(mode.voices if (mode := current_mode()) else HF_AVAILABLE_VOICES)
 
 
 def get_default_voice() -> str:
-    """Return the selected backend's default voice."""
-    if is_deeplit_voice_connection():
-        return DEEPLIT_DEFAULT_VOICE
-    return AZURE_DEFAULT_VOICE if is_azure_connection() else HF_DEFAULTS.voice
+    """Return the default Hugging Face voice."""
+    from reachy_mini_deeplit.deeplit_robotics.modes import current_mode  # not at the top: it imports this module
 
-
-def backend_voice(voice: str) -> str:
-    """Return the voice to use on the selected backend: on Azure or Deeplit voice, another voice's stand-in."""
-    if is_deeplit_voice_connection():
-        stand_ins = DEEPLIT_VOICE_FOR_VOICE
-    elif is_azure_connection():
-        stand_ins = AZURE_VOICE_FOR_HF_VOICE
-    else:
-        return voice
-    by_lowercase = {name.lower(): stand_in for name, stand_in in stand_ins.items()}
-    return by_lowercase.get(voice.strip().lower(), voice)
-
-
-def get_speech_languages() -> tuple[SpeechLanguage, ...]:
-    """Return the conversation languages the selected backend offers."""
-    # Deeplit voice speaks Pollen's languages too (the owner's choice: Farsi needed too many fixes to its server).
-    if is_azure_connection():
-        return AZURE_SPEECH_LANGUAGES
-    return HF_SPEECH_LANGUAGES
+    return mode.default_voice if (mode := current_mode()) else HF_DEFAULTS.voice
 
 
 def get_hf_session_url() -> str | None:
@@ -801,33 +590,21 @@ def get_hf_direct_ws_url() -> str | None:
     return value or None
 
 
-def has_azure_openai_settings() -> bool:
-    """Return whether the Azure OpenAI endpoint, key and realtime deployment are all set."""
-    return all(
-        (getattr(config, name, None) or "").strip()
-        for name in ("AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_REALTIME_DEPLOYMENT")
-    )
-
-
 def get_hf_connection_selection() -> HFConnectionSelection:
     """Resolve the selected Hugging Face connection mode and whether it is usable."""
+    from reachy_mini_deeplit.deeplit_robotics.modes import MODES  # not at the top: it imports this module
+
     session_url = get_hf_session_url()
     direct_ws_url = get_hf_direct_ws_url()
     mode = normalize_hf_connection_mode(getattr(config, "HF_REALTIME_CONNECTION_MODE", None))
     if mode is None:
-        raise RuntimeError(f"{HF_REALTIME_CONNECTION_MODE_ENV} must be set to deployed, local, azure or deeplit.")
+        raise RuntimeError(f"{HF_REALTIME_CONNECTION_MODE_ENV} must be set to local or deployed.")
 
-    if mode == AZURE_CONNECTION_MODE:
-        has_target = has_azure_openai_settings()
-    elif mode == DEEPLIT_CONNECTION_MODE:
-        override = (getattr(config, "DEEPLIT_VOICE_WS_URL", None) or "").strip()
-        has_target = bool(override) or has_services_settings()
-    else:
-        has_target = bool(direct_ws_url if mode == HF_LOCAL_CONNECTION_MODE else session_url)
+    target = direct_ws_url if mode == HF_LOCAL_CONNECTION_MODE else session_url
 
     return HFConnectionSelection(
         mode=mode,
-        has_target=has_target,
+        has_target=MODES[mode].is_ready() if mode in MODES else bool(target),
         session_url=session_url,
         direct_ws_url=direct_ws_url,
     )

@@ -7,8 +7,8 @@
     .venv/bin/python scripts/release.py current          # the version in pyproject.toml, already in CHANGELOG.md
     .venv/bin/python scripts/release.py minor "..." --dry-run
 
-Refuses to release from a dirty tree or another branch, when a check fails, or when the Azure
-OpenAI key from the local .env would be published. The robot sees every Space upload as an update.
+Refuses to release from a dirty tree or another branch, when a check fails, or when a key from the
+local .env would be published. The robot sees every Space upload as an update.
 """
 
 import re
@@ -27,7 +27,12 @@ PYPROJECT = ROOT / "pyproject.toml"
 CHANGELOG = ROOT / "CHANGELOG.md"
 CHANGELOG_MARKER = "<!-- releases -->"
 VERSION_LINE = re.compile(r'^version = "(\d+)\.(\d+)\.(\d+)"$', re.MULTILINE)
-SECRET_ENV_NAMES = ("AZURE_OPENAI_API_KEY", "HF_TOKEN")
+SECRET_ENV_NAMES = ("AZURE_OPENAI_API_KEY", "DEEPLIT_SERVICES_API_KEY", "HF_TOKEN")
+# Where a release goes: GitHub (from this branch) and the robot's Hugging Face Space.
+GITHUB_BRANCH = "main"
+SPACE = "HKamkar/reachy_mini_deeplit"
+# Pollen's versions, renamed, one commit each (scripts/update_pollen.py): what a release builds on.
+POLLEN_BRANCH = "pollen"
 # Pollen's own release tags (v1.0.0...) come with every fetch of their repository: ours are prefixed.
 TAG_PREFIX = "deeplit-v"
 
@@ -55,6 +60,14 @@ def changelog_with_entry(changelog: str, version: str, notes: list[str], upstrea
     bullets = "\n".join(f"- {note.strip()}" for note in notes if note.strip())
     entry = f"## {version} ({today.isoformat()})\n\nBuilt on {upstream}.\n\n{bullets}\n"
     return changelog.replace(CHANGELOG_MARKER, f"{CHANGELOG_MARKER}\n\n{entry}", 1)
+
+
+def pollen_base() -> str:
+    """Return the version of Pollen's app this builds on, from the tip of the pollen branch."""
+    # A renamed version's last parent is Pollen's own commit.
+    commit = run("git", "rev-list", "--parents", "-n", "1", POLLEN_BRANCH, capture=True).split()[-1]
+    pyproject = tomllib.loads(run("git", "show", f"{POLLEN_BRANCH}:pyproject.toml", capture=True))
+    return f"Pollen Robotics' Reachy Mini conversation app {pyproject['project']['version']} (commit {commit[:7]})"
 
 
 def local_secrets(env_path: Path) -> list[str]:
@@ -97,9 +110,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="run the checks and show the release, change nothing")
     args = parser.parse_args()
 
-    settings = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
-    current = settings["project"]["version"]
-    tool = settings["tool"]["reachy_mini_deeplit"]
+    current = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]["version"]
     version = next_version(current, args.bump)
     if args.bump != "current" and not args.notes:
         raise SystemExit("Say what changed: one or more changelog lines after the version")
@@ -109,8 +120,8 @@ def main() -> None:
     if run("git", "status", "--porcelain", capture=True).strip():
         raise SystemExit("Commit or stash your changes first: the release must be exactly what git holds")
     branch = run("git", "branch", "--show-current", capture=True).strip()
-    if branch != tool["github_branch"]:
-        raise SystemExit(f"Release from {tool['github_branch']}, not {branch}")
+    if branch != GITHUB_BRANCH:
+        raise SystemExit(f"Release from {GITHUB_BRANCH}, not {branch}")
     tag = f"{TAG_PREFIX}{version}"
     if run("git", "tag", "--list", tag, capture=True).strip():
         raise SystemExit(f"{tag} is already released")
@@ -128,16 +139,17 @@ def main() -> None:
     run(uv, "lock", "--check")
 
     today = datetime.date.today()
+    upstream = pollen_base()
     if args.dry_run:
-        print(f"\nDry run: would release {version} to GitHub ({tool['github_branch']}) and {tool['space']}")
+        print(f"\nDry run: would release {version} to GitHub ({GITHUB_BRANCH}) and {SPACE}")
         if args.bump != "current":
-            print(changelog_with_entry(CHANGELOG_MARKER, version, args.notes, tool["upstream"], today))
+            print(changelog_with_entry(CHANGELOG_MARKER, version, args.notes, upstream, today))
         return
 
     if version != current:
         PYPROJECT.write_text(VERSION_LINE.sub(f'version = "{version}"', PYPROJECT.read_text(encoding="utf-8"), 1))
         CHANGELOG.write_text(
-            changelog_with_entry(CHANGELOG.read_text(encoding="utf-8"), version, args.notes, tool["upstream"], today)
+            changelog_with_entry(CHANGELOG.read_text(encoding="utf-8"), version, args.notes, upstream, today)
         )
         run(uv, "lock")
         run("git", "add", "pyproject.toml", "uv.lock", "CHANGELOG.md")
@@ -154,12 +166,12 @@ def main() -> None:
             ):
                 raise SystemExit(f"Stopped: {path.relative_to(export)} holds a secret; nothing was published")
 
-        run("git", "push", "origin", tool["github_branch"])
+        run("git", "push", "origin", GITHUB_BRANCH)
         run("git", "push", "origin", tag)
         # A static Space: the robot installs from its files; the default Gradio SDK would need a paid plan.
-        api.create_repo(tool["space"], repo_type="space", space_sdk="static", private=True, exist_ok=True)
+        api.create_repo(SPACE, repo_type="space", space_sdk="static", private=True, exist_ok=True)
         commit = api.upload_folder(
-            repo_id=tool["space"],
+            repo_id=SPACE,
             repo_type="space",
             folder_path=export,
             commit_message=f"Reachy Mini Deeplit {version}",

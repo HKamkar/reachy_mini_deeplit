@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from reachy_mini_deeplit import conversation_store as store
+from reachy_mini_deeplit.deeplit_robotics import conversation_store as store
 
 
 def test_turns_come_back_in_the_order_they_were_spoken(tmp_path: Path) -> None:
@@ -57,9 +57,8 @@ def test_older_turns_are_folded_into_the_summary_once_enough_are_saved(tmp_path:
     store.save_folded_summary(tmp_path, "default", "They talked about turns 0 to 9.", folded)
 
     assert store.read_summary(tmp_path, "default") == "They talked about turns 0 to 9."
-    remaining = store.saved_turns(tmp_path, "default")
-    assert len(remaining) == store.KEEP_TURNS + 1
-    assert remaining[-1].text == "said meanwhile"
+    assert store.count_turns(tmp_path, "default") == store.KEEP_TURNS + 1
+    assert store.recent_turns(tmp_path, "default")[-1].text == "said meanwhile"
 
 
 def test_forgetting_deletes_turns_and_summary(tmp_path: Path) -> None:
@@ -100,7 +99,7 @@ def test_a_summary_written_after_a_forget_is_dropped(tmp_path: Path) -> None:
 
     assert store.save_folded_summary(tmp_path, "default", "What was forgotten.", folded) is False
     assert store.read_summary(tmp_path, "default") == ""
-    assert store.saved_turns(tmp_path, "default") == []
+    assert store.count_turns(tmp_path, "default") == 0
 
 
 def test_a_long_backlog_is_folded_in_batches_of_bounded_size(tmp_path: Path) -> None:
@@ -134,4 +133,4 @@ def test_a_line_cut_short_does_not_swallow_the_next_turn(tmp_path: Path) -> None
 
     store.append_turn(tmp_path, "default", "assistant", "second", at=3)
 
-    assert [turn.text for turn in store.saved_turns(tmp_path, "default")] == ["first", "second"]
+    assert [turn.text for turn in store.recent_turns(tmp_path, "default")] == ["first", "second"]

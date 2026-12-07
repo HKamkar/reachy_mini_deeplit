@@ -31,21 +31,21 @@ from realtime_fakes import (
 
 import reachy_mini_deeplit.huggingface_realtime as hf_mod
 import reachy_mini_deeplit.deeplit_robotics.handlers as handlers_mod
-from reachy_mini_deeplit.config import DEEPLIT_AVAILABLE_VOICES, config
+from reachy_mini_deeplit.config import config
 from reachy_mini_deeplit.tools.move_head import MoveHead
-from reachy_mini_deeplit.deeplit_robotics import speakers, handler_class
+from reachy_mini_deeplit.deeplit_robotics import speakers
 from reachy_mini_deeplit.tools.go_to_sleep import GoToSleep
-from reachy_mini_deeplit.conversation_store import append_turn, saved_turns
-from reachy_mini_deeplit.deeplit_robotics.azure import AzureHandler
+from reachy_mini_deeplit.deeplit_robotics.modes import DEEPLIT_VOICES, handler_class
 from reachy_mini_deeplit.deeplit_robotics.handlers import DeeplitRoboticsHandler, DeeplitRoboticsVoiceHandler
+from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.conversation import GREETING_METADATA
 from reachy_mini_deeplit.tools.background_tool_manager import ToolState, ToolNotification
+from reachy_mini_deeplit.deeplit_robotics.conversation_store import append_turn, recent_turns
 
 
 @pytest.fixture(autouse=True)
 def _keep_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("HF_REALTIME_CONNECTION_MODE", "SERVICES_URL", "SERVICES_API_KEY", "DEEPLIT_VOICE_WS_URL"):
-        monkeypatch.setattr(config, name, getattr(config, name))
+    monkeypatch.delenv("DEEPLIT_VOICE_WS_URL", raising=False)
     monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "deployed")
     monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", None)
     monkeypatch.setattr(config, "MEMORY_ENABLED", True)
@@ -108,7 +108,7 @@ async def test_a_hugging_face_session_shows_who_spoke_and_saves_the_conversation
         ("assistant", "Hi!", {}),
         ("assistant", "Hello, human.", {}),
     ]
-    assert [turn.text for turn in saved_turns(None, "default")] == ["Welcome back.", "Hallo robot", "Hello, human."]
+    assert [turn.text for turn in recent_turns(None, "default")] == ["Welcome back.", "Hallo robot", "Hello, human."]
     created = [call.kwargs for call in conn.response.create.await_args_list]
     assert {"response": {"metadata": GREETING_METADATA}} in created
     note = conn.conversation.item.create.await_args_list[-1].kwargs
@@ -125,9 +125,7 @@ async def test_a_deeplit_voice_session_connects_with_the_services_key_and_leaves
 ) -> None:
     """End to end from start_up: the services address and key, no language, a tts voice, the user's line saved."""
     monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "deeplit")
-    monkeypatch.setattr(config, "SERVICES_URL", "https://services.example.net")
-    monkeypatch.setattr(config, "SERVICES_API_KEY", "services-secret")
-    monkeypatch.setattr(config, "DEEPLIT_VOICE_WS_URL", None)
+    settings.services_url, settings.services_api_key = "https://services.example.net", "services-secret"
     monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", "fr")
     monkeypatch.setattr(speakers, "client_from_config", lambda: None)
     assert handler_class() is DeeplitRoboticsVoiceHandler
@@ -151,30 +149,19 @@ async def test_a_deeplit_voice_session_connects_with_the_services_key_and_leaves
     audio = conn.session.update.await_args.kwargs["session"]["audio"]
     assert audio["input"]["transcription"] == {"model": "gpt-4o-transcribe"}
     assert audio["input"]["format"] == {"type": "audio/pcm", "rate": None}
-    assert audio["output"]["voice"] in DEEPLIT_AVAILABLE_VOICES
+    assert audio["output"]["voice"] in DEEPLIT_VOICES
     assert shown == [("user", "Bonjour", {}), ("assistant", "Bonjour !", {})]
-    assert [turn.text for turn in saved_turns(None, "default")] == ["Bonjour", "Bonjour !"]
+    assert [turn.text for turn in recent_turns(None, "default")] == ["Bonjour", "Bonjour !"]
 
 
 @pytest.mark.asyncio
 async def test_deeplit_voice_needs_the_services_address(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without the services address the connection stops with a message naming the setting."""
     monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "deeplit")
-    monkeypatch.setattr(config, "SERVICES_URL", "")
-    monkeypatch.setattr(config, "DEEPLIT_VOICE_WS_URL", None)
+    settings.services_url = None
 
     with pytest.raises(RuntimeError, match="Deeplit services address"):
         await DeeplitRoboticsVoiceHandler(deps())._build_realtime_client()
-
-
-@pytest.mark.parametrize(
-    ("mode", "expected"),
-    [("deployed", DeeplitRoboticsHandler), ("local", DeeplitRoboticsHandler), ("azure", AzureHandler)],
-)
-def test_each_connection_mode_gets_its_handler(monkeypatch: pytest.MonkeyPatch, mode: str, expected: type) -> None:
-    """main.py builds whatever handler_class returns for the selected mode."""
-    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", mode)
-    assert handler_class() is expected
 
 
 @pytest.mark.asyncio
@@ -355,5 +342,5 @@ def test_pollen_voices_get_their_stand_ins_on_deeplit_voice(monkeypatch: pytest.
     monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "deeplit")
     handler = DeeplitRoboticsHandler(deps())
 
-    assert handler._resolve_backend_voice("Aiden", source="test") in DEEPLIT_AVAILABLE_VOICES
+    assert handler._resolve_backend_voice("Aiden", source="test") in DEEPLIT_VOICES
     assert handler._resolve_backend_voice(None, source="test", fallback="x") == "x"

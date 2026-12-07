@@ -2,8 +2,9 @@ import logging
 from typing import Any
 
 from reachy_mini_deeplit.config import config
-from reachy_mini_deeplit.memory import HOUSEHOLD_SCOPE, forget_memory_fact
+from reachy_mini_deeplit.memory import forget_memory_fact
 from reachy_mini_deeplit.tools.core_tools import Tool, ToolDependencies
+from reachy_mini_deeplit.deeplit_robotics.memory import HOUSEHOLD_SCOPE, memory_dir
 
 
 logger = logging.getLogger(__name__)
@@ -40,9 +41,9 @@ class Forget(Tool):
             logger.warning("forget: empty query")
             return {"error": "query must be a non-empty string"}
 
-        result = forget_memory_fact(deps.instance_path, query=query)
+        result = forget_memory_fact(memory_dir(deps.instance_path), query=query)
         if result.removed is None:
-            result = forget_memory_fact(deps.instance_path, query=query, scope=HOUSEHOLD_SCOPE)
+            result = forget_memory_fact(memory_dir(deps.instance_path, HOUSEHOLD_SCOPE), query=query)
         if result.removed is None:
             logger.info("Tool call: forget query=%s no_match", query[:120])
             return {"error": f'no memory matched "{query}"; nothing was removed'}

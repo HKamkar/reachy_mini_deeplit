@@ -1,4 +1,4 @@
-"""Tests for scripts/release.py: version bumps, changelog entries and the secret guard."""
+"""Tests for scripts/release.py: version bumps, changelog entries, Pollen's version and the secret guard."""
 
 import datetime
 import importlib.util
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 
-_SPEC = importlib.util.spec_from_file_location("release", Path(__file__).parents[1] / "scripts" / "release.py")
+_SPEC = importlib.util.spec_from_file_location("release", Path(__file__).parents[2] / "scripts" / "release.py")
 assert _SPEC is not None and _SPEC.loader is not None
 release = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(release)
@@ -42,9 +42,23 @@ def test_changelog_entry_goes_first_with_its_base() -> None:
 
 
 def test_local_secrets_are_read_from_the_env_file(tmp_path: Path) -> None:
-    """The Azure key and a Hugging Face token are what the export is scanned for."""
+    """The Azure and services keys and a Hugging Face token are what the export is scanned for."""
     env = tmp_path / ".env"
-    env.write_text('AZURE_OPENAI_API_KEY="abcdefgh12345"\nHF_TOKEN=\nAZURE_OPENAI_ENDPOINT=https://x\n')
+    env.write_text(
+        'AZURE_OPENAI_API_KEY="abcdefgh12345"\nHF_TOKEN=\nAZURE_OPENAI_ENDPOINT=https://x\n'
+        "DEEPLIT_SERVICES_URL=https://services.example.net\nDEEPLIT_SERVICES_API_KEY=services-secret-1234\n"
+    )
 
-    assert release.local_secrets(env) == ["abcdefgh12345"]
+    assert release.local_secrets(env) == ["abcdefgh12345", "services-secret-1234"]
     assert release.local_secrets(tmp_path / "missing") == []
+
+
+def test_the_release_names_pollens_version_from_the_pollen_branch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pollen's commit is the last parent of the pollen branch's tip; its version is in that tree's pyproject."""
+    answers = {
+        ("git", "rev-list", "--parents", "-n", "1", "pollen"): "563cf06b6d52 46482a3a768c\n",
+        ("git", "show", "pollen:pyproject.toml"): '[project]\nname = "reachy_mini_deeplit"\nversion = "1.3.0"\n',
+    }
+    monkeypatch.setattr(release, "run", lambda *command, capture=False: answers[command])
+
+    assert release.pollen_base() == "Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3)"

@@ -22,14 +22,15 @@ from openai.types.realtime import (
 )
 
 from reachy_mini_deeplit.tools import core_tools
-from reachy_mini_deeplit.config import config, backend_voice, get_deeplit_voice_ws_url
-from reachy_mini_deeplit.memory import active_memory_scope
 from reachy_mini_deeplit.streaming import AdditionalOutputs
 from reachy_mini_deeplit.tools.core_tools import ToolSpec, ToolDependencies
 from reachy_mini_deeplit.huggingface_realtime import (
     HuggingFaceRealtimeHandler,
     _build_openai_compatible_client_from_realtime_url,
 )
+from reachy_mini_deeplit.deeplit_robotics.modes import backend_voice, deeplit_voice_ws_url
+from reachy_mini_deeplit.deeplit_robotics.memory import active_memory_scope
+from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.speakers import SpeakerTurns
 from reachy_mini_deeplit.deeplit_robotics.conversation import GREETING_METADATA, SavedConversation
 
@@ -237,11 +238,11 @@ class DeeplitRoboticsVoiceHandler(DeeplitRoboticsHandler):
         return session
 
     async def _build_realtime_client(self) -> AsyncOpenAI:
-        url = get_deeplit_voice_ws_url()
+        url = deeplit_voice_ws_url()
         if not url:
             raise RuntimeError("Deeplit voice needs the Deeplit services address and key in Settings")
         client, self._realtime_connect_query = _build_openai_compatible_client_from_realtime_url(
-            url, (config.SERVICES_API_KEY or "").strip() or None
+            url, settings.services_api_key
         )
         logger.info("Using Deeplit voice at %s", url)
         return client

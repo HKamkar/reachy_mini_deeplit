@@ -9,18 +9,19 @@ from realtime_fakes import FakeClient, FakeConnection, event, response
 
 from reachy_mini_deeplit.config import config
 from reachy_mini_deeplit.prompts import get_session_instructions
-from reachy_mini_deeplit.conversation_store import (
-    FOLD_AT,
-    KEEP_TURNS,
-    Turn,
-    append_turn,
-    saved_turns,
-    read_summary,
-)
 from reachy_mini_deeplit.deeplit_robotics.conversation import (
     GREETING_METADATA,
     SavedConversation,
     summarize_conversation,
+)
+from reachy_mini_deeplit.deeplit_robotics.conversation_store import (
+    FOLD_AT,
+    KEEP_TURNS,
+    Turn,
+    append_turn,
+    count_turns,
+    read_summary,
+    recent_turns,
 )
 
 
@@ -32,7 +33,7 @@ def _memory_on(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _texts(scope: str) -> list[str]:
-    return [turn.text for turn in saved_turns(None, scope)]
+    return [turn.text for turn in recent_turns(None, scope)]
 
 
 @pytest.mark.asyncio
@@ -122,7 +123,7 @@ async def test_older_turns_are_folded_into_the_summary_and_the_live_session_gets
 
     assert folded == [FOLD_AT - KEEP_TURNS]
     assert read_summary(None, "default") == "They counted turns together."
-    assert len(saved_turns(None, "default")) == KEEP_TURNS
+    assert count_turns(None, "default") == KEEP_TURNS
     assert "They counted turns together." in get_session_instructions(None)
     refresh.assert_awaited_once()
 

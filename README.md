@@ -116,13 +116,14 @@ Copy `.env.example` to `.env` when you want to point Hugging Face at your own lo
 | `AZURE_OPENAI_API_KEY` | Key 1 or Key 2 of that resource. Used when `HF_REALTIME_CONNECTION_MODE=azure`. |
 | `AZURE_OPENAI_REALTIME_DEPLOYMENT` | Name of the realtime model deployment, such as `gpt-realtime-2.1-mini`. Used when `HF_REALTIME_CONNECTION_MODE=azure`. |
 | `REACHY_MINI_APP_TIMEOUT_MINUTES` | Minutes of inactivity before Reachy goes to sleep and the app stops. Defaults to `1440` (one day); set to `0` to disable. |
-| `REACHY_MINI_INSTANCE_PATH` | Directory for this instance's data: long-term memory, user personalities and settings. Defaults to `conversation_app` beside the daemon's own config (`~/.config/reachy_mini` on Linux). Data written by an older version inside the installed package is copied over once. |
+| `REACHY_MINI_INSTANCE_PATH` | Directory for this instance's data: long-term memory, user personalities and settings. Defaults to `deeplit` beside the daemon's own config (`~/.config/reachy_mini` on Linux), readable by the app's user only. Data written by an older version inside the installed package is copied over once. |
 | `REACHY_MINI_MEMORY_ENABLED` | Long-term memory: facts and saved conversations (see [Memory](#memory)). When `false`, both stay on disk but none is given to a session, nothing new is saved, and the `remember` / `forget` tools decline. Defaults to `true`. |
 | `REACHY_MINI_CAMERA_ENABLED` | Camera tool. `--no-camera` forces it off regardless. Defaults to `true`. |
 
 These variables are the starting value. What you change through the settings UI
 (or from the mobile app) is written to `settings.json` in the instance directory
-and wins over them, so a toggle always does what it says.
+and wins over them, so a toggle always does what it says. The Azure OpenAI, Deeplit services and Speakers settings
+are written beside it, to `deeplit_robotics.json`, readable by its owner only.
 
 Pick the conversation language with the flag button next to the personality on the Talk view. **Save for** chooses between the active personality only and all personalities; saving for all also clears the languages saved for single personalities. A personality's own language wins over the shared one and applies from the startup greeting on, so switching personality switches the language with it. Saving reconnects the conversation, and Reachy greets you again in the new language.
 
@@ -177,7 +178,7 @@ In the web UI's Settings view, the Connection section lets you choose the built-
 
 The `azure` mode replaces the Hugging Face backend with a speech-to-speech model on your own Azure OpenAI resource, such as `gpt-realtime-2.1` or `gpt-realtime-2.1-mini`. One model listens, thinks and answers in audio, with no text step in between. Personalities, tools, memory, gestures and motion work as with the Hugging Face backend.
 
-- **Set it up in the UI.** In **Settings → Connection**, choose **Azure OpenAI** and enter the endpoint, the deployment name and a key (Key 1 or Key 2 under the resource's **Keys and Endpoint** in the Azure portal). This is the way on a robot where the app was installed from the desktop app. The key is stored in the instance directory's `settings.json`, readable by its owner only, and the UI never shows it again; leave the field empty to keep it.
+- **Set it up in the UI.** In **Settings → Connection**, choose **Azure OpenAI** and enter the endpoint, the deployment name and a key (Key 1 or Key 2 under the resource's **Keys and Endpoint** in the Azure portal). This is the way on a robot where the app was installed from the desktop app. The key is stored in the instance directory's `deeplit_robotics.json`, readable by its owner only, and the UI never shows it again; leave the field empty to keep it.
 - **Or in the `.env`:**
 
   ```env
@@ -244,8 +245,8 @@ said what. It does not know who anyone is: there are no names and no enrolment.
 - **Privacy.** The service keeps nothing and logs no audio. The app keeps the voice prints in memory only and
   forgets them when it restarts, on **Start over**, or after 30 minutes without speech.
 - **Settings**: **Settings → Deeplit services** holds one address and one API key for all of Deeplit's own cloud
-  services (saved in `settings.json`, readable by the owner only; `DEEPLIT_SERVICES_URL` and
-  `DEEPLIT_SERVICES_API_KEY` in the `.env` as starting values; 1.1.0's `recognition_*` settings carry over). Each
+  services (saved in `deeplit_robotics.json`, readable by the owner only; `DEEPLIT_SERVICES_URL` and
+  `DEEPLIT_SERVICES_API_KEY` in the `.env` as starting values). Each
   service is a path under that address (`/v1/voiceprint`), so a new service needs no new setting. The **Speakers**
   page (header button) has the on/off switch, **Start over** and the recent turns. Changes restart the conversation.
 - **Tested** live from a computer with synthetic voices on gpt-realtime-2.1 and on Pollen's Hugging Face server:
@@ -320,8 +321,8 @@ Each personality, built-in, made in the app or started by an accessory, remember
 Everything is stored in the app's instance directory (`~/.config/reachy_mini/deeplit` on the robot),
 readable only by the app's user, and kept across restarts and updates. Nothing is uploaded.
 
-- **Facts.** `memory.v1.json` is the default personality's list, `memory/personalities/<name>.v1.json`
-  every other one's, and `memory/household.v1.json` the household's, known by every personality.
+- **Facts.** `memory.v1.json` is the default personality's list, `memory/personalities/<name>/memory.v1.json`
+  every other one's, and `memory/household/memory.v1.json` the household's, known by every personality.
   Each list holds up to 60 facts; a session gets the household's and its own, newest first, up to
   about 6,000 characters.
 - **Conversations** (Azure OpenAI only). Each finished turn is saved to

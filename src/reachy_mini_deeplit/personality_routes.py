@@ -10,7 +10,6 @@ from reachy_mini.apps.jsonrpc_server import JsonRpcServer
 from reachy_mini_deeplit.config import (
     LOCKED_PROFILE,
     config,
-    backend_voice,
     get_default_voice,
     get_available_voices,
 )
@@ -33,6 +32,7 @@ from reachy_mini_deeplit.profile_toolsets import (
     read_profile_tool_override,
 )
 from reachy_mini_deeplit.conversation_handler import ConversationHandler
+from reachy_mini_deeplit.deeplit_robotics.modes import backend_voice
 
 
 logger = logging.getLogger(__name__)

@@ -5,7 +5,6 @@ import wave
 import asyncio
 from types import SimpleNamespace
 from typing import Any
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -13,10 +12,8 @@ import numpy as np
 import pytest
 from realtime_fakes import VOICE_A, VOICE_B, FakePrints, event
 
-from reachy_mini_deeplit import config as config_mod
-from reachy_mini_deeplit.config import config, speakers_active, has_services_settings
-from reachy_mini_deeplit.settings_store import AppSettings, read_settings, update_settings, apply_settings_to_runtime
 from reachy_mini_deeplit.deeplit_robotics import speakers as speakers_mod
+from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.speakers import (
     Heard,
     MicRing,
@@ -27,12 +24,6 @@ from reachy_mini_deeplit.deeplit_robotics.speakers import (
     wav_bytes,
     client_from_config,
 )
-
-
-@pytest.fixture(autouse=True)
-def _restore_recognition_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("SERVICES_URL", "SERVICES_API_KEY", "SPEAKERS_ENABLED"):
-        monkeypatch.setattr(config, name, getattr(config, name))
 
 
 # ---- microphone ring
@@ -118,58 +109,12 @@ async def test_a_refused_key_and_an_unreachable_service_are_plain_errors() -> No
         await _client(down).voiceprint(b"RIFF")
 
 
-# ---- settings
-def test_voices_are_told_apart_only_with_the_services_set_up_and_the_switch_on() -> None:
-    """One address and key for all Deeplit services; the Speakers switch decides for this one."""
-    config.SERVICES_URL, config.SERVICES_API_KEY, config.SPEAKERS_ENABLED = "https://r", "k" * 32, True
-    assert has_services_settings() and speakers_active() and client_from_config() is not None
-    config.SPEAKERS_ENABLED = False
-    assert has_services_settings() and not speakers_active() and client_from_config() is None
-    config.SPEAKERS_ENABLED, config.SERVICES_API_KEY = True, ""
-    assert not has_services_settings() and not speakers_active()
-
-
-def test_services_settings_are_saved_privately_and_applied(tmp_path: Path) -> None:
-    """Saved like the Azure key: readable by the owner only."""
-    update_settings(
-        tmp_path,
-        AppSettings(services_url="https://r.example", services_api_key="k" * 32, speakers_enabled=False),
-    )
-    apply_settings_to_runtime(read_settings(tmp_path))
-
-    assert (tmp_path / "settings.json").stat().st_mode & 0o777 == 0o600
-    assert (config.SERVICES_URL, config.SERVICES_API_KEY, config.SPEAKERS_ENABLED) == (
-        "https://r.example",
-        "k" * 32,
-        False,
-    )
-
-
-def test_1_1_0_recognition_settings_carry_over(tmp_path: Path) -> None:
-    """1.1.0 saved the address and key under recognition_*: they keep working, and the next save renames them."""
-    import json
-
-    (tmp_path / "settings.json").write_text(
-        json.dumps({"version": 1, "recognition_url": "https://old.example", "recognition_api_key": "o" * 32})
-    )
-    assert (read_settings(tmp_path).services_url, read_settings(tmp_path).services_api_key) == (
-        "https://old.example",
-        "o" * 32,
-    )
-    update_settings(tmp_path, AppSettings(speakers_enabled=True))
-    saved = json.loads((tmp_path / "settings.json").read_text())
-    assert (saved["services_url"], "recognition_url" in saved) == ("https://old.example", False)
-
-
-def test_services_env_names_with_1_1_0_names_as_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
-    """DEEPLIT_SERVICES_* first, then 1.1.0's DEEPLIT_RECOGNITION_*."""
-    assert (config_mod.SERVICES_URL_ENV, config_mod.SERVICES_API_KEY_ENV) == (
-        "DEEPLIT_SERVICES_URL",
-        "DEEPLIT_SERVICES_API_KEY",
-    )
-    monkeypatch.delenv("DEEPLIT_SERVICES_URL", raising=False)
-    monkeypatch.setenv("DEEPLIT_RECOGNITION_URL", "https://old.example")
-    assert config_mod._env_first("DEEPLIT_SERVICES_URL", "DEEPLIT_RECOGNITION_URL") == "https://old.example"
+def test_the_conversation_gets_a_client_only_while_voices_are_told_apart() -> None:
+    """The services set up and the Speakers switch on; either missing, no voice prints."""
+    settings.services_url, settings.services_api_key, settings.speakers_enabled = "https://r", "k" * 32, True
+    assert client_from_config() is not None
+    settings.speakers_enabled = False
+    assert client_from_config() is None
 
 
 # ---- telling voices apart

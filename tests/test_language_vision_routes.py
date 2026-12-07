@@ -173,20 +173,3 @@ def test_vision_set_rejects_non_boolean() -> None:
     assert error["data"]["reason"] == "invalid_params"
     assert deps.camera_enabled is True
     assert persisted == []
-
-
-@pytest.mark.parametrize(("mode", "offers_farsi", "count"), [("deployed", False, 10), ("azure", True, 30)])
-def test_language_choices_follow_the_backend(
-    monkeypatch: pytest.MonkeyPatch, mode: str, offers_farsi: bool, count: int
-) -> None:
-    """Azure OpenAI offers Farsi, Dutch and more; Hugging Face only the ten languages its voice speaks."""
-    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", mode)
-    monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", "auto")
-    monkeypatch.setattr(config, "PROFILE_LANGUAGES", {})
-
-    choices = _rpc_call(_language_client([]), "language.get")["result"]["choices"]
-
-    codes = [choice["code"] for choice in choices]
-    assert len(codes) == count == len(set(codes))
-    assert ("fa" in codes) is offers_farsi
-    assert ("nl" in codes) is offers_farsi

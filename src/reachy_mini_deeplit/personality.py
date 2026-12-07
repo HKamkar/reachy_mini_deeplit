@@ -13,7 +13,6 @@ from reachy_mini_deeplit.config import (
     get_default_voice,
     list_tool_module_names,
 )
-from reachy_mini_deeplit.memory import delete_memory_list
 from reachy_mini_deeplit.tool_spaces import read_installed_tool_spaces
 from reachy_mini_deeplit.profile_store import (
     DEFAULT_PROFILE_NAME,
@@ -32,7 +31,6 @@ from reachy_mini_deeplit.profile_toolsets import (
     clear_profile_tool_override,
     profile_toolsets_transaction,
 )
-from reachy_mini_deeplit.conversation_store import forget_conversation
 from reachy_mini_deeplit.tools.tool_constants import SystemTool
 
 
@@ -125,12 +123,6 @@ def delete_personality(name: str) -> bool:
         clear_profile_tool_override(name, config.INSTANCE_PATH)
     except (OSError, RuntimeError) as exc:
         logger.warning("Deleted personality %r but could not remove its tool override: %s", name, exc)
-    # A personality created later under the same name must not inherit what this one remembered.
-    try:
-        delete_memory_list(config.INSTANCE_PATH, name)
-        forget_conversation(config.INSTANCE_PATH, name)
-    except OSError as exc:
-        logger.warning("Deleted personality %r but could not remove its memory: %s", name, exc)
     if name in config.PROFILE_LANGUAGES:
         changes = AppSettings(
             profile_languages={

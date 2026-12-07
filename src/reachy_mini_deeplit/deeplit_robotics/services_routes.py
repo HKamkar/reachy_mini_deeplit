@@ -1,7 +1,7 @@
 """JSON-RPC methods for Deeplit's cloud services: one address and one API key for all of them.
 
-Set once in Settings. Each service is a path under that address (/v1/voiceprint, ...), so a new service needs no new
-setting. The key never goes back to the page: it only learns whether one is saved.
+Set once in Settings. Each service is a path under that address (/v1/voiceprint, /v1/realtime, ...), so a new service
+needs no new setting. The key never goes back to the page: it only learns whether one is saved.
 """
 
 import asyncio
@@ -12,8 +12,9 @@ from collections.abc import Callable, Awaitable
 
 from reachy_mini.io.jsonrpc import JsonRpcError
 from reachy_mini.apps.jsonrpc_server import JsonRpcServer
-from reachy_mini_deeplit.config import config, speakers_active, has_services_settings
-from reachy_mini_deeplit.settings_store import AppSettings, update_settings, apply_settings_to_runtime
+from reachy_mini_deeplit.config import config
+from reachy_mini_deeplit.deeplit_robotics.modes import DEEPLIT_VOICE_MODE
+from reachy_mini_deeplit.deeplit_robotics.settings import settings, save_settings, services_ready, speakers_active
 from reachy_mini_deeplit.deeplit_robotics.speakers import RecognitionError, services_client
 
 
@@ -22,11 +23,7 @@ logger = logging.getLogger(__name__)
 
 def services_config_json() -> dict[str, object]:
     """Return the services settings as the pages show them."""
-    return {
-        "url": (config.SERVICES_URL or "").strip() or None,
-        "has_api_key": bool((config.SERVICES_API_KEY or "").strip()),
-        "ready": has_services_settings(),
-    }
+    return {"url": settings.services_url, "has_api_key": bool(settings.services_api_key), "ready": services_ready()}
 
 
 def register_services_methods(
@@ -49,10 +46,11 @@ def register_services_methods(
         if key is not None and len(str(key).strip()) < 24:
             raise JsonRpcError("That key is too short", reason="invalid_params", code=-32602)
         before = speakers_active()
-        changes = AppSettings(services_url=url or None, services_api_key=str(key).strip() if key else None)
-        apply_settings_to_runtime(await asyncio.to_thread(update_settings, instance_path, changes))
-        if before or speakers_active():
-            # The conversation uses the services from the moment a session opens.
+        await asyncio.to_thread(
+            save_settings, instance_path, services_url=url or None, services_api_key=str(key) if key else None
+        )
+        if before or speakers_active() or config.HF_REALTIME_CONNECTION_MODE == DEEPLIT_VOICE_MODE:
+            # The conversation uses the services from the moment a session opens (Deeplit voice is one of them).
             await restart("services_settings_changed")
         return services_config_json()
 

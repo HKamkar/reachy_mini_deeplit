@@ -1,1 +1,1 @@
-"""Packaged data for Reachy Mini Deeplit: its built-in personalities."""
+"""Packaged data for the Reachy Mini conversation app."""

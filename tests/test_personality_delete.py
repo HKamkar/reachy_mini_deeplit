@@ -7,8 +7,7 @@ import pytest
 
 import reachy_mini_deeplit.personality as personality_mod
 from reachy_mini_deeplit.config import config
-from reachy_mini_deeplit.memory import add_memory_fact, list_memory_facts
-from reachy_mini_deeplit.personality import delete_personality, save_user_personality
+from reachy_mini_deeplit.personality import delete_personality
 from reachy_mini_deeplit.settings_store import (
     AppSettings,
     read_settings,
@@ -19,7 +18,6 @@ from reachy_mini_deeplit.profile_toolsets import (
     read_profile_tool_override,
     write_profile_tool_override,
 )
-from reachy_mini_deeplit.conversation_store import append_turn, saved_turns
 from reachy_mini_deeplit.personality_routes import (
     RouteError,
     PersonalityOps,
@@ -154,16 +152,3 @@ def test_locked_mode_rejects_profile_creation_and_deletion(
     assert save_error.value.reason == "profile_locked"
     assert delete_error.value.reason == "profile_locked"
     assert not (tmp_path / "user_personalities" / "new_profile").exists()
-
-
-def test_deleting_a_personality_deletes_its_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A personality created later under the same name starts with nothing of the old one's."""
-    monkeypatch.setattr(config, "INSTANCE_PATH", tmp_path)
-    save_user_personality("guide", "Be a guide.")
-    add_memory_fact(tmp_path, "Showed the garden", "user_personalities/guide")
-    append_turn(tmp_path, "user_personalities/guide", "user", "Show me around", at=1)
-
-    assert delete_personality("user_personalities/guide") is True
-
-    assert list_memory_facts(tmp_path, "user_personalities/guide") == []
-    assert saved_turns(tmp_path, "user_personalities/guide") == []
