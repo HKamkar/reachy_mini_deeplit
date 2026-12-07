@@ -194,6 +194,57 @@ async def test_a_move_made_without_a_word_gets_one_spoken_follow_up_a_turn(
     assert handler._pending_responses.qsize() == 2 * follow_ups
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("handler_type", "offered"),
+    [
+        # The Deeplit voice server sends a reply sentence by sentence: only each reply's first goes to the model.
+        (DeeplitRoboticsVoiceHandler, ["Hello there.", "Of course."]),
+        # Pollen's servers send a reply whole, so every piece of it is offered, as in Pollen's app.
+        (DeeplitRoboticsHandler, ["Hello there.", " I am Reachy.", " Nice to meet you.", "Of course."]),
+    ],
+)
+async def test_a_reply_offers_one_sentence_to_the_gesture_model_on_deeplit_voice(
+    monkeypatch: pytest.MonkeyPatch, handler_type: type[DeeplitRoboticsHandler], offered: list[str]
+) -> None:
+    """At most one gesture a reply on the Deeplit voice server, as on Pollen's; the user's words still get theirs."""
+    monkeypatch.setattr(config, "GESTURES_ENABLED", True)
+    monkeypatch.setattr(speakers, "client_from_config", lambda: None)
+    handler = handler_type(deps())
+    quiet_session(monkeypatch, handler)
+    handler._gestures = MagicMock()
+    handler._gestures_loading = MagicMock()  # loaded: nothing to download
+    matched: list[tuple[str, str]] = []
+
+    async def match(_library: Any, text: str, kind: str, *_args: Any, **_kwargs: Any) -> None:
+        matched.append((kind, text))
+
+    monkeypatch.setattr(handler, "_match_gesture", match)
+
+    def delta(text: str, reply: str) -> Any:
+        return event("response.output_audio_transcript.delta", delta=text, response_id=reply)
+
+    conn = FakeConnection(
+        [
+            event("input_audio_buffer.speech_started"),
+            event("conversation.item.input_audio_transcription.completed", transcript="Hi Reachy"),
+            event("response.created"),
+            delta("Hello there.", "reply-1"),
+            delta(" I am Reachy.", "reply-1"),
+            delta(" Nice to meet you.", "reply-1"),
+            event("response.created", response=response("reply-2")),
+            delta("Of course.", "reply-2"),
+            pause(0.05),
+        ]
+    )
+    handler.client = FakeClient(conn)
+
+    await handler._run_realtime_session()
+    await asyncio.sleep(0)
+
+    assert matched == [("react", "Hi Reachy"), *(("say", text) for text in offered)]
+
+
 # ---- the page's status
 def _activity(handler: DeeplitRoboticsHandler) -> list[str]:
     seen: list[str] = []

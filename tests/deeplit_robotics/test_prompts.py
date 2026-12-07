@@ -8,7 +8,7 @@ import reachy_mini_deeplit.prompts as prompts_mod
 from reachy_mini_deeplit.config import DEFAULT_PROFILES_DIRECTORY, config
 from reachy_mini_deeplit.memory import add_memory_fact
 from reachy_mini_deeplit.profile_store import read_profile_from_directory
-from reachy_mini_deeplit.deeplit_robotics.modes import AZURE_CHARACTER_FRAME
+from reachy_mini_deeplit.deeplit_robotics.modes import MOVE_ONLY_WHEN_ASKED, AZURE_CHARACTER_FRAME
 from reachy_mini_deeplit.deeplit_robotics.memory import HOUSEHOLD_SCOPE, memory_dir
 from reachy_mini_deeplit.deeplit_robotics.prompts import PEOPLE_RULE
 from reachy_mini_deeplit.deeplit_robotics.settings import settings
@@ -80,7 +80,7 @@ def test_hugging_face_mode_keeps_pollens_prompt_as_it_was(tmp_path: Path, monkey
     )
 
 
-@pytest.mark.parametrize("mode", ["deployed", "local", "deeplit"])
+@pytest.mark.parametrize("mode", ["deployed", "local"])
 def test_other_modes_put_memory_first_and_the_people_rule_last(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
 ) -> None:
@@ -96,3 +96,22 @@ def test_other_modes_put_memory_first_and_the_people_rule_last(
     assert instructions.index("Pishi") < instructions.index(_character("default")) < instructions.index("German")
     assert instructions.endswith(f"\n\n{PEOPLE_RULE}")
     assert "# Character" not in instructions
+
+
+@pytest.mark.parametrize(
+    ("mode", "has_rule"), [("deeplit", True), ("deployed", False), ("local", False), ("azure", False)]
+)
+def test_deeplit_voice_tells_the_model_to_move_only_when_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, has_rule: bool
+) -> None:
+    """DeepSeek moves the robot unasked: its mode ends the prompt with the rule, where the model follows it best."""
+    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", mode)
+    monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", "de")
+    settings.speakers_enabled, settings.services_url, settings.services_api_key = True, "https://r", "k" * 32
+
+    instructions = prompts_mod.get_session_instructions(instance_path=tmp_path)
+
+    assert (MOVE_ONLY_WHEN_ASKED in instructions) is has_rule
+    if has_rule:
+        assert instructions.index("German") < instructions.index(PEOPLE_RULE)
+        assert instructions.endswith(f"{PEOPLE_RULE}\n\n{MOVE_ONLY_WHEN_ASKED}")

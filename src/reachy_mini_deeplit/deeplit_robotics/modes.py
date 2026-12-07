@@ -49,6 +49,8 @@ class Mode:
     save: Callable[[Mapping[str, object], str | Path | None], None]
     # Put before the personality, which then comes under "# Character", its language rule under "# Language".
     character_frame: str = ""
+    # When the model may move the robot: the prompt's last part, where the model follows it best.
+    movement_rule: str = ""
 
 
 # Languages offered with Azure OpenAI realtime. OpenAI publishes no fixed list (its transcription
@@ -146,6 +148,17 @@ once in a conversation, then let it go.
 - Vary your words, jokes and facts from one reply to the next."""
 
 
+# DeepSeek behind Deeplit voice plays emotions and moves the robot unasked, where Pollen's model only talks; with
+# the gestures the robot already makes while it speaks, that was too much (owner, 2026-12-07). Measured on
+# DeepSeek-V4-Pro, 48 chat replies: 20 moved the robot without this rule, 8 with it at the end of the prompt (11 of
+# 24 at the start); all 24 asked-for moves still happened.
+MOVE_ONLY_WHEN_ASKED = (
+    "Never call dance, play_emotion, move_head or sweep_look on your own initiative, not even to show how you feel, "
+    "to celebrate or to comfort someone: your body already moves as you speak, and words are enough. Call them only "
+    "when the user asks you in words to dance, to show an emotion, or to look or turn somewhere."
+)
+
+
 def parse_azure_openai_endpoint(endpoint: str) -> tuple[str, str]:
     """Return the HTTPS and WSS base URLs of an Azure OpenAI resource's v1 API."""
     parsed = urlsplit(endpoint.strip())
@@ -231,6 +244,7 @@ MODES: dict[str, Mode] = {
         languages=HF_SPEECH_LANGUAGES,
         is_ready=lambda: deeplit_voice_ws_url() is not None,
         save=_check_deeplit_voice,
+        movement_rule=MOVE_ONLY_WHEN_ASKED,
     ),
 }
 

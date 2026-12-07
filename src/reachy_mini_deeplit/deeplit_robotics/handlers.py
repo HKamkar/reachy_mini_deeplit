@@ -22,6 +22,7 @@ from openai.types.realtime import (
 )
 
 from reachy_mini_deeplit.tools import core_tools
+from reachy_mini_deeplit.gestures import GestureKind
 from reachy_mini_deeplit.streaming import AdditionalOutputs
 from reachy_mini_deeplit.tools.core_tools import ToolSpec, ToolDependencies
 from reachy_mini_deeplit.huggingface_realtime import (
@@ -230,6 +231,26 @@ class DeeplitRoboticsHandler(HuggingFaceRealtimeHandler):
 
 class DeeplitRoboticsVoiceHandler(DeeplitRoboticsHandler):
     """The conversation on the Deeplit voice server, reached through the Deeplit services address and key."""
+
+    def __init__(self, deps: ToolDependencies, instance_path: Optional[str] = None):
+        """Initialize the handler."""
+        super().__init__(deps, instance_path=instance_path)
+        # Whether the reply under way has offered its first sentence to the gesture model.
+        self._reply_offered_gesture = False
+
+    async def _on_event(self, event: RealtimeServerEvent) -> bool:
+        if event.type == "response.created":
+            self._reply_offered_gesture = False
+        return await super()._on_event(event)
+
+    def _play_gesture(self, text: str, kind: GestureKind, delay: float = 0.0) -> None:
+        # Pollen's code matches a gesture to each piece of reply text. Pollen's server sends a reply whole, this one
+        # sentence by sentence: only the first is offered, so a reply gets at most one gesture here too.
+        if kind == "say":
+            if self._reply_offered_gesture:
+                return
+            self._reply_offered_gesture = True
+        super()._play_gesture(text, kind, delay)
 
     def _get_session_config(self, tool_specs: list[ToolSpec]) -> RealtimeSessionCreateRequestParam:
         session = super()._get_session_config(tool_specs)

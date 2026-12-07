@@ -21,8 +21,9 @@ PEOPLE_RULE = (
 def session_instructions(character: str, instructions: str, instance_path: str | Path | None) -> str:
     """Return the session prompt from Pollen's: the ``character``, followed in ``instructions`` by its language rule.
 
-    What the personality remembers comes first, then the character and the language rule, then the people rule
-    when voices are told apart. A mode with a frame puts it first, and each part under its own heading.
+    What the personality remembers comes first, then the character and the language rule, then the people rule when
+    voices are told apart, then the mode's movement rule. A mode with a frame puts it first, and each part under its
+    own heading.
     """
     remembered = [memory_for_prompt(instance_path)]
     if config.MEMORY_ENABLED:
@@ -34,6 +35,7 @@ def session_instructions(character: str, instructions: str, instance_path: str |
     memory_prompt = "\n\n".join(part for part in remembered if part)
     people_rule = PEOPLE_RULE if speakers_active() else ""
     mode = current_mode()
+    movement_rule = mode.movement_rule if mode is not None else ""
     if mode is not None and mode.character_frame:
         language_rule = instructions.removeprefix(character).strip()
         sections = [
@@ -42,7 +44,8 @@ def session_instructions(character: str, instructions: str, instance_path: str |
             f"# Character\n{character}",
             f"# Language\n{language_rule}" if language_rule else "",
             f"# People\n{people_rule}" if people_rule else "",
+            f"# Movement\n{movement_rule}" if movement_rule else "",
         ]
     else:
-        sections = [memory_prompt, instructions, people_rule]
+        sections = [memory_prompt, instructions, people_rule, movement_rule]
     return "\n\n".join(section for section in sections if section)

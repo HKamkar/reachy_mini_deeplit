@@ -81,6 +81,11 @@ per hour than a realtime model. Personalities, tools, memory, gestures and motio
 - **Languages.** The same ten as the Hugging Face mode: English, French, Spanish, German, Italian, Portuguese, Russian,
   Chinese, Japanese and Korean. With `auto` the server finds the language you speak. Farsi is offered only on Azure.
 - **Restarts.** When the server is redeployed, the app tries again every 5 seconds until it is back.
+- **Calmer than it would be.** The server sends a reply sentence by sentence, where Pollen's sends it whole, so only
+  each reply's first sentence goes to the gesture model: at most one gesture a reply, as on Pollen's servers. The
+  chat model played emotions unasked, so this mode's prompt tells it to move only when asked (`movement_rule` in
+  `modes.py`, the last line of the prompt, where the model follows it best: unasked moves fell from 20 of 48 chat
+  replies to 8).
 - **Moves without words.** The chat model sometimes makes a move (head turn, dance, emotion, look around) without a
   word. The app then asks it for a short reply once the move has started, at most once a turn (in every mode).
 - **Known gap.** Questions about what the camera sees are not yet tested in this mode.
