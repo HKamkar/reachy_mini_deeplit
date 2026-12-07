@@ -7,6 +7,17 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.3.0 (2026-12-07)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- Deeplit Robotics: the app's own features are now an extension of Pollen's conversation app; Pollen's files keep only small hooks, so Pollen's updates merge easily (scripts/update_pollen.py, DEEPLIT_ROBOTICS.md)
+- What you see says Deeplit Robotics: page title, Settings (Deeplit Robotics voice, Deeplit Robotics services), the Space
+- Settings with keys move to deeplit_robotics.json and memory to one folder per list, once, at the first start
+- Reconnecting uses Pollen's own retry; a session that ran a minute or more reopens at once
+- Fixed: a fresh install copied Pollen's app data; changing the services address in Deeplit Robotics voice mode did not reconnect; Settings showed '-' as the backend in that mode; the Speakers page's spacing and its link to Settings
+
+
 ## 1.2.2 (2026-12-07)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
