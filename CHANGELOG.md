@@ -7,6 +7,13 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.2.1 (2026-12-07)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- The robot no longer moves in silence: when the chat model makes a move (head turn, dance, emotion) without a word, the robot now says a few words once the move starts
+
+
 ## 1.2.0 (2026-12-07)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
