@@ -240,7 +240,9 @@ class DeeplitRoboticsVoiceHandler(DeeplitRoboticsHandler):
     async def _build_realtime_client(self) -> AsyncOpenAI:
         url = deeplit_voice_ws_url()
         if not url:
-            raise RuntimeError("Deeplit Robotics voice needs the Deeplit Robotics services address and key in Settings")
+            raise RuntimeError(
+                "Deeplit Robotics voice needs the Deeplit Robotics services address and key in Settings"
+            )
         client, self._realtime_connect_query = _build_openai_compatible_client_from_realtime_url(
             url, settings.services_api_key
         )

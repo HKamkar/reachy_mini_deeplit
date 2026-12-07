@@ -160,7 +160,7 @@ async def test_deeplit_voice_needs_the_services_address(monkeypatch: pytest.Monk
     monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "deeplit")
     settings.services_url = None
 
-    with pytest.raises(RuntimeError, match="Deeplit services address"):
+    with pytest.raises(RuntimeError, match="Deeplit Robotics services address"):
         await DeeplitRoboticsVoiceHandler(deps())._build_realtime_client()
 
 
