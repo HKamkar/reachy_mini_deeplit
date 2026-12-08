@@ -24,3 +24,8 @@ export const getRecentSpeakers = () => rpcCall("speakers.recent");
 // Start with the robot: this app as the daemon's startup app (wake-up, antenna touch).
 export const getStartupConfig = () => rpcCall("startup.config");
 export const setStartupEnabled = (enabled) => rpcCall("startup.set_enabled", { enabled });
+
+// Live vision on the robot's board (Vision page).
+export const getLiveVision = () => rpcCall("live_vision.config");
+export const setLiveVisionEnabled = (enabled) => rpcCall("live_vision.set_config", { enabled }, { timeoutMs: 20000 });
+export const getLiveVisionLog = () => rpcCall("live_vision.log", {}, { timeoutMs: 20000 });

@@ -1,4 +1,4 @@
-"""Deeplit Robotics' own settings: the Azure OpenAI deployment, Deeplit's services and the Speakers switch.
+"""Deeplit Robotics' own settings: the Azure OpenAI deployment, Deeplit's services, the Speakers and Vision switches.
 
 Each starts from its environment variable (the instance .env included); what the page saves wins. Pollen's settings
 store rewrites settings.json from the fields it knows, so these are kept beside it in deeplit_robotics.json, readable
@@ -34,6 +34,8 @@ class DeeplitRoboticsSettings:
     services_url: str | None = field(default=None, metadata={"env": "DEEPLIT_SERVICES_URL"})
     services_api_key: str | None = field(default=None, metadata={"env": "DEEPLIT_SERVICES_API_KEY"})
     speakers_enabled: bool = field(default=True, metadata={"env": "DEEPLIT_SPEAKERS_ENABLED"})
+    # Deeplit Robotics vision on the robot's board (Vision page); off until switched on.
+    live_vision: bool = field(default=False, metadata={"env": "DEEPLIT_LIVE_VISION"})
 
 
 _DEFAULTS: dict[str, str | bool | None] = asdict(DeeplitRoboticsSettings())

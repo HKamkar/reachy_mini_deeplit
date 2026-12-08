@@ -35,6 +35,9 @@ SPACE = "HKamkar/reachy_mini_deeplit"
 POLLEN_BRANCH = "pollen"
 # Pollen's own release tags (v1.0.0...) come with every fetch of their repository: ours are prefixed.
 TAG_PREFIX = "deeplit-v"
+# Live vision's private package, from the workspace: it goes into the private Space's upload, never into git.
+VISION_REPO = Path(__file__).resolve().parents[3] / "services" / "deeplit_vision"
+VISION_MODEL = "yolo26n_dynamic.onnx"
 
 
 def next_version(current: str, bump: str) -> str:
@@ -102,6 +105,17 @@ def export_tracked_files(destination: Path) -> None:
         shutil.copy2(ROOT / name, target)
 
 
+def add_private_vision(destination: Path, vision_repo: Path = VISION_REPO) -> None:
+    """Add Live vision's package and model to an export bound for the private Space (src/deeplit_vision)."""
+    package, model = vision_repo / "src" / "deeplit_vision", vision_repo / "models" / VISION_MODEL
+    if not package.is_dir() or not model.is_file():
+        raise SystemExit(f"Stopped: Live vision's package or model is missing under {vision_repo}")
+    target = destination / "src" / "deeplit_vision"
+    shutil.copytree(package, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    (target / "models").mkdir(exist_ok=True)
+    shutil.copy2(model, target / "models" / VISION_MODEL)
+
+
 def main() -> None:
     """Release a new version."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -159,6 +173,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as folder:
         export = Path(folder)
         export_tracked_files(export)
+        add_private_vision(export)
         secrets = local_secrets(ROOT / ".env")
         for path in export.rglob("*"):
             if path.name == ".env" or (

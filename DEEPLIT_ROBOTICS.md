@@ -7,6 +7,7 @@ Everything in [README.md](README.md) holds; this file describes what Deeplit Rob
 - [Deeplit Robotics voice](#deeplit-robotics-voice): Deeplit Robotics' own speech server, every model in it changeable.
 - [Memory](#memory): each personality remembers on its own, with household facts they all share, and its conversation.
 - [Telling voices apart](#telling-voices-apart): with 2 or 3 people in the room, the robot knows who said what.
+- [Live vision](#live-vision): the robot sees people and objects around it with its own processor; no picture leaves it.
 - [How it is built on Pollen's app](#how-it-is-built-on-pollens-app): an extension, so Pollen's updates come in easily.
 
 The app installs on the robot as its own app, next to Pollen's (package `reachy_mini_deeplit`, data in
@@ -156,6 +157,27 @@ what. It does not know who anyone is yet: no names and no enrolment. All of it i
 - **Settings.** **Settings → Deeplit Robotics services** holds one address and one key for all of Deeplit Robotics'
   cloud services; each service is a path under that address, so a new service needs no new setting. The **Speakers**
   page (header button) has the on/off switch, **Start over** and the recent turns. Changes restart the conversation.
+
+## Live vision
+
+The robot looks around with its own processor, for privacy: people (and whether they look at it) and objects, by
+direction, so a head turn does not lose them. Switch it on on the **Vision** page (header button); it is off by
+default and needs the camera switched on.
+
+- **What runs.** Deeplit Robotics vision, in one background thread of the app at the lowest priority, so the
+  conversation's sound always comes first: YuNet (the SDK's face detector) once a second, and yolo26n (80 everyday
+  objects) every 5 seconds in conversation at 640 px, every third time at 960 px for small and far things. Idle, it
+  looks every 10 seconds, less with nobody around. No object frame while the head turns fast. Measured on the robot:
+  about a quarter of one of its four cores.
+- **What it keeps.** Something is "seen" after two sightings in a similar direction, so a one-off mistake never
+  counts; what the camera no longer looks at is "out of view", not gone. No picture is kept or sent anywhere.
+- **The Vision page** shows what the robot sees now (the line the language model will read), each person and object
+  with its direction, the time each model takes and the share of a core. **Download debug log** gives what the
+  models found in each frame of the last half hour, as directions and scores: no pictures.
+- **Not yet.** The conversation does not get the scene yet, and the robot does not glance at people who come in;
+  both come next.
+- **Private.** The vision package is Deeplit Robotics' private code: the release adds it, with its model, to the
+  private Hugging Face Space only. A copy of the app without it shows Live vision as not installed.
 
 ## How it is built on Pollen's app
 

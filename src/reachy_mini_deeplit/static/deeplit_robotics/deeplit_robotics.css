@@ -95,17 +95,19 @@
   opacity: 0.7;
 }
 
-/* 4. Memory and Speakers pages, laid out like Pollen's Settings and Tools */
+/* 4. Memory, Speakers and Vision pages, laid out like Pollen's Settings and Tools */
 
 .view--memory,
-.view--speakers {
+.view--speakers,
+.view--live-vision {
   display: flex;
   flex-direction: column;
   gap: 24px;
 }
 
 .view--memory > .view-header,
-.view--speakers > .view-header {
+.view--speakers > .view-header,
+.view--live-vision > .view-header {
   margin-bottom: 0;
 }
 
@@ -178,4 +180,11 @@
   padding: 0.3rem 0.5rem;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
+}
+
+/* What the robot sees now, as the language model will read it. */
+.live-vision__scene {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
 }

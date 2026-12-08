@@ -7,6 +7,7 @@
 import { h } from "../js/ui.js";
 import { ROUTES } from "./constants.js";
 import { addClearButton } from "./conversation.js";
+import { mountLiveVisionView } from "./live_vision.js";
 import { mountMemoryView } from "./memory.js";
 import { addConnectionModes, addServicesSection, addStartupSection } from "./settings.js";
 import { mountSpeakersView } from "./speakers.js";
@@ -28,11 +29,17 @@ const HEADER_LINKS = Object.freeze([
       '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c.6-3.4 2.8-5.5 5.5-5.5s4.9 2.1 5.5 5.5"/>' +
       '<circle cx="17" cy="9" r="2.4"/><path d="M16 14.6c2.3.2 3.9 2 4.5 4.9"/>',
   },
+  {
+    route: ROUTES.LIVE_VISION,
+    label: "Vision",
+    icon: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  },
 ]);
 
 export const deeplitRoboticsRoutes = Object.freeze({
   [ROUTES.MEMORY]: (ctx) => showPage(ROUTES.MEMORY, mountMemoryView, ctx),
   [ROUTES.SPEAKERS]: (ctx) => showPage(ROUTES.SPEAKERS, mountSpeakersView, ctx),
+  [ROUTES.LIVE_VISION]: (ctx) => showPage(ROUTES.LIVE_VISION, mountLiveVisionView, ctx),
 });
 
 /** Mount a page, its header link marked current until the router leaves it. */
@@ -83,7 +90,7 @@ function addPart(name, add) {
 
 /** Add the header links, and Deeplit Robotics' parts of the Settings and Talk views each time they show. */
 export function installDeeplitRobotics() {
-  addPart("Memory and Speakers header links", addHeaderLinks);
+  addPart("Memory, Speakers and Vision header links", addHeaderLinks);
   const outlet = document.querySelector("#view-outlet");
   if (!outlet) {
     console.warn("Deeplit Robotics: #view-outlet not found; its Settings and Talk parts are left out.");

@@ -75,7 +75,7 @@ def _exports(module: Path, name: str) -> bool:
 
 def test_extension_files_exist_and_are_loaded() -> None:
     """The page loads the extension's stylesheet, and main.js its routes and install call."""
-    for name in ("deeplit_robotics.js", "deeplit_robotics.css", "memory.js", "speakers.js"):
+    for name in ("deeplit_robotics.js", "deeplit_robotics.css", "memory.js", "speakers.js", "live_vision.js"):
         assert (EXTENSION / name).is_file(), name
 
     index = (STATIC / "index.html").read_text(encoding="utf-8")

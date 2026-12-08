@@ -89,6 +89,10 @@ reachy_mini_deeplit = [
 reachy_mini_deeplit_data = [
   "profiles/**/*.md",
 ]
+# Live vision's private package and its model: added by scripts/release.py to the private Space's upload only.
+deeplit_vision = [
+  "models/*.onnx",
+]
 
 [tool.ruff]
 line-length = 119

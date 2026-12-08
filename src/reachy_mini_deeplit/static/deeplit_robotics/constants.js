@@ -3,4 +3,5 @@
 export const ROUTES = Object.freeze({
   MEMORY: "#/memory",
   SPEAKERS: "#/speakers",
+  LIVE_VISION: "#/vision",
 });

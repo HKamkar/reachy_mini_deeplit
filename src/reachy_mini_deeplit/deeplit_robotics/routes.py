@@ -18,11 +18,13 @@ from reachy_mini_deeplit.settings_store import AppSettings
 from reachy_mini_deeplit.deeplit_robotics.modes import MODES
 from reachy_mini_deeplit.deeplit_robotics.memory import delete_memory_list
 from reachy_mini_deeplit.deeplit_robotics.settings import settings
+from reachy_mini_deeplit.deeplit_robotics.live_vision import VisionFeed
 from reachy_mini_deeplit.deeplit_robotics.memory_routes import register_memory_methods
 from reachy_mini_deeplit.deeplit_robotics.speaker_routes import register_speaker_methods
 from reachy_mini_deeplit.deeplit_robotics.startup_routes import register_startup_methods
 from reachy_mini_deeplit.deeplit_robotics.services_routes import register_services_methods
 from reachy_mini_deeplit.deeplit_robotics.conversation_store import forget_conversation
+from reachy_mini_deeplit.deeplit_robotics.live_vision_routes import register_live_vision_methods
 
 
 if TYPE_CHECKING:
@@ -119,6 +121,14 @@ def register_deeplit_robotics_methods(console: "LocalStream", rpc: JsonRpcServer
             get_handler=lambda: console.handler,
             restart=console.request_backend_restart,
         )
+        tool_deps = console._tool_deps
+        feed = VisionFeed(
+            console._robot,
+            camera_enabled=lambda: tool_deps is not None and tool_deps.camera_enabled,
+            seconds_since_activity=console.seconds_since_activity,
+            app_stopping=console._stop_event.is_set,
+        )
+        register_live_vision_methods(rpc, instance_path=instance_path, feed=feed)
     except Exception:
         logger.exception("Failed to register Deeplit Robotics' methods; its pages will be unavailable")
     logger.info("Reachy Mini Deeplit %s", APP_VERSION)

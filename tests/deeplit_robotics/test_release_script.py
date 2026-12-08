@@ -62,3 +62,24 @@ def test_the_release_names_pollens_version_from_the_pollen_branch(monkeypatch: p
     monkeypatch.setattr(release, "run", lambda *command, capture=False: answers[command])
 
     assert release.pollen_base() == "Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3)"
+
+
+def test_private_vision_goes_into_the_space_upload_only(tmp_path: Path) -> None:
+    """The release adds Live vision's package and model to the export, without caches; missing, it stops."""
+    repo = tmp_path / "deeplit_vision"
+    (repo / "src" / "deeplit_vision" / "__pycache__").mkdir(parents=True)
+    (repo / "src" / "deeplit_vision" / "vision.py").write_text("x = 1\n")
+    (repo / "src" / "deeplit_vision" / "__pycache__" / "vision.cpython-312.pyc").write_bytes(b"\0")
+    (repo / "models").mkdir()
+    (repo / "models" / release.VISION_MODEL).write_bytes(b"onnx")
+    export = tmp_path / "export"
+    export.mkdir()
+
+    release.add_private_vision(export, repo)
+
+    package = export / "src" / "deeplit_vision"
+    assert (package / "vision.py").read_text() == "x = 1\n"
+    assert (package / "models" / release.VISION_MODEL).read_bytes() == b"onnx"
+    assert not (package / "__pycache__").exists()
+    with pytest.raises(SystemExit):
+        release.add_private_vision(tmp_path / "other", tmp_path / "nowhere")
