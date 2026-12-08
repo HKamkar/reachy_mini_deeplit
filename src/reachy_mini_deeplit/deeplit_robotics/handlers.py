@@ -2,8 +2,9 @@
 
 ``DeeplitRoboticsHandler`` runs on Pollen's Hugging Face servers; ``DeeplitRoboticsVoiceHandler`` on the Deeplit voice
 server, and ``AzureHandler`` (azure.py) on Azure OpenAI. On every backend the robot tells the voices in the room apart
-(speakers.py), saves and replays each personality's conversation (conversation.py), keeps the page's status on what
-happens in the room, and answers a move the model made without a word.
+(speakers.py), saves and replays each personality's conversation (conversation.py), tells the model what the robot
+sees (vision_scene.py), keeps the page's status on what happens in the room, and answers a move the model made
+without a word.
 """
 
 import time
@@ -22,11 +23,13 @@ from openai.types.realtime import (
 )
 
 from reachy_mini_deeplit.tools import core_tools
+from reachy_mini_deeplit.prompts import get_session_instructions
 from reachy_mini_deeplit.gestures import GestureKind
 from reachy_mini_deeplit.streaming import AdditionalOutputs
-from reachy_mini_deeplit.tools.core_tools import ToolSpec, ToolDependencies
+from reachy_mini_deeplit.tools.core_tools import ToolSpec, ToolDependencies, get_tool_specs
 from reachy_mini_deeplit.huggingface_realtime import (
     HuggingFaceRealtimeHandler,
+    to_realtime_tools_config,
     _build_openai_compatible_client_from_realtime_url,
 )
 from reachy_mini_deeplit.deeplit_robotics.modes import backend_voice, deeplit_voice_ws_url
@@ -34,6 +37,12 @@ from reachy_mini_deeplit.deeplit_robotics.memory import active_memory_scope
 from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.speakers import SpeakerTurns
 from reachy_mini_deeplit.deeplit_robotics.conversation import GREETING_METADATA, SavedConversation
+from reachy_mini_deeplit.deeplit_robotics.vision_scene import (
+    SceneNotes,
+    current_scene,
+    callable_tools,
+    personality_sees,
+)
 
 
 if TYPE_CHECKING:
@@ -68,6 +77,7 @@ class DeeplitRoboticsHandler(HuggingFaceRealtimeHandler):
         """Initialize the handler."""
         super().__init__(deps, instance_path=instance_path)
         self.speakers = SpeakerTurns(lambda: self.connection, holds_replies=self.HOLDS_REPLIES)
+        self.scene = SceneNotes(lambda: self.connection, lambda: current_scene() if personality_sees() else None)
         self.conversation = SavedConversation(instance_path, self.refresh_instructions)
         self._background_tasks: set[asyncio.Task[None]] = set()
         self._shut_down = False
@@ -85,6 +95,7 @@ class DeeplitRoboticsHandler(HuggingFaceRealtimeHandler):
     async def _run_realtime_session(self) -> None:
         self._shut_down = False
         self.speakers.start_session()
+        self.scene.start_session()
         opened_at = time.monotonic()
         await super()._run_realtime_session()
         lived = time.monotonic() - opened_at >= SESSION_REOPEN_AFTER_S
@@ -103,10 +114,12 @@ class DeeplitRoboticsHandler(HuggingFaceRealtimeHandler):
                 self._emit_transcript(turn.role, turn.text, True)
 
     async def _on_event(self, event: RealtimeServerEvent) -> bool:
-        if self.speakers.on_event(event):
+        if self.speakers.on_event(event) or self.scene.on_event(event):
             return True
         if event.type == "input_audio_buffer.speech_started":
             self.conversation.user_started(event.item_id)
+            # Before the user's words are committed: the model reads what the robot sees as it answers them.
+            self._spawn(self.scene.update())
         elif event.type == "response.created":
             self.conversation.reply_started(event.response)
         elif event.type == "response.done":
@@ -205,6 +218,22 @@ class DeeplitRoboticsHandler(HuggingFaceRealtimeHandler):
             self._reply_done_timer.cancel()
             self._reply_done_timer = None
         await super()._interrupt_playback(audio_response_id=audio_response_id, cancel_response_id=cancel_response_id)
+
+    def _get_session_config(self, tool_specs: list[ToolSpec]) -> RealtimeSessionCreateRequestParam:
+        return super()._get_session_config(callable_tools(tool_specs))
+
+    async def refresh_tools(self) -> bool:
+        """Push the ticked tools to the live session; Live vision, passive, only changes the prompt."""
+        if not await super().refresh_tools() or self.connection is None:
+            return False
+        await self.connection.session.update(
+            session=RealtimeSessionCreateRequestParam(
+                type="realtime",
+                instructions=get_session_instructions(self.instance_path),
+                tools=to_realtime_tools_config(callable_tools(get_tool_specs())),
+            )
+        )
+        return True
 
     def voices_report(self) -> dict[str, object]:
         """Return the voices heard so far and the last turns' results, for the Speakers page."""

@@ -19,6 +19,7 @@ from reachy_mini_deeplit.tool_spaces import build_remote_client, read_installed_
 from reachy_mini_deeplit.profile_store import DEFAULT_PROFILE_NAME
 from reachy_mini_deeplit.profile_toolsets import read_profile_tool_names, read_profile_tool_override
 from reachy_mini_deeplit.tools.tool_constants import SystemTool
+from reachy_mini_deeplit.deeplit_robotics.extension_tools import EXTENSION_TOOLS
 
 
 if TYPE_CHECKING:
@@ -419,7 +420,7 @@ def _load_enabled_tools(tool_names: list[str], remote_tool_names: set[str]) -> L
             logger.info("✓ Registered remote tool: %s", tool_name)
             continue
 
-        shared_module_path = f"reachy_mini_deeplit.tools.{tool_name}"
+        shared_module_path = EXTENSION_TOOLS.get(tool_name, f"reachy_mini_deeplit.tools.{tool_name}")
         try:
             source, tool_classes, reused_cache = _try_load_tool_classes(
                 tool_name,

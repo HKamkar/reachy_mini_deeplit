@@ -32,6 +32,7 @@ from reachy_mini_deeplit.profile_toolsets import (
     profile_toolsets_transaction,
 )
 from reachy_mini_deeplit.tools.tool_constants import SystemTool
+from reachy_mini_deeplit.deeplit_robotics.extension_tools import EXTENSION_TOOLS
 
 
 logger = logging.getLogger(__name__)
@@ -87,6 +88,8 @@ def available_tool_catalog() -> list[AvailableTool]:
             "source": "Built-in",
             "description": "",
         }
+    for tool_name in EXTENSION_TOOLS:
+        catalog[tool_name] = {"id": tool_name, "kind": "shared", "source": "Built-in", "description": ""}
 
     for tool_name in list_tool_module_names(config.TOOLS_DIRECTORY):
         catalog[tool_name] = {

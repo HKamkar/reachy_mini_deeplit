@@ -22,6 +22,7 @@ from numpy.typing import NDArray
 
 from reachy_mini import ReachyMini
 from reachy_mini.vision.face_detector import FaceDetector
+from reachy_mini_deeplit.deeplit_robotics.vision_scene import set_scene_source
 
 
 try:
@@ -46,6 +47,8 @@ CPU_WINDOW_S = 60.0
 # The debug log: about 30 minutes of conversation (one face frame a second, one yolo frame every 5 s).
 LOG_FRAMES = 2200
 STOP_WAIT_S = 3.0
+# A scene older than this is not offered to the conversation (the camera stalled, or the thread is stuck).
+SCENE_FRESH_S = 30.0
 
 Frame = NDArray[np.uint8]
 
@@ -132,7 +135,7 @@ class VisionFeed:
         self._log: deque[dict[str, object]] = deque(maxlen=LOG_FRAMES)
 
     def start(self) -> None:
-        """Start the thread, unless it runs already or the package is missing."""
+        """Start the thread, unless it runs already or the package is missing; it becomes the conversation's eyes."""
         if not INSTALLED:
             self._set_state("not_installed")
             return
@@ -143,9 +146,11 @@ class VisionFeed:
             self._thread = threading.Thread(target=self._run, daemon=True, name="deeplit-live-vision")
             self._state, self._error = "starting", None
             self._thread.start()
+        set_scene_source(self.scene)
 
     def stop(self) -> None:
         """Stop the thread and drop what it saw (the models go with it)."""
+        set_scene_source(None)
         self._stop.set()
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
@@ -157,6 +162,17 @@ class VisionFeed:
             self._latest = None
             if INSTALLED:
                 self._state = "off"
+
+    def scene(self) -> str | None:
+        """Return what the robot sees now as one line, or None when it is not looking or has seen nothing lately."""
+        with self._lock:
+            stats, latest = self._stats, self._latest
+            if self._state != "running" or latest is None or stats is None or stats.last_frame_at is None:
+                return None
+            if time.monotonic() - stats.last_frame_at > SCENE_FRESH_S:
+                return None
+            line: str = latest.line
+            return line
 
     def _set_state(self, state: str, error: str | None = None) -> None:
         with self._lock:
@@ -251,6 +267,8 @@ class VisionFeed:
                     "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds"),
                     "yolo_size": update.yolo_size,
                     "faces": update.faces,
+                    "view": update.view,
+                    "body_yaw": update.body_yaw,
                     "found": update.found,
                     "events": update.events,
                     "ms": timings,
