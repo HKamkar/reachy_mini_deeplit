@@ -27,7 +27,7 @@ const COPY = Object.freeze({
 });
 
 export async function mount({ root, signal }) {
-  await useStyle("/static/deeplit_robotics/styles/pages/accessory.css");
+  await useStyle("/static/deeplit_robotics/pages/accessory.css");
 
   let status = null; // rfid.status / rfid.tag payload
   let choices = null; // personalities.list

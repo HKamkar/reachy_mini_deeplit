@@ -18,7 +18,7 @@ function fixed(value, digits = 2) {
 }
 
 export function speakersSection({ signal } = {}) {
-  void useStyle("/static/deeplit_robotics/styles/pages/settings-speakers.css");
+  void useStyle("/static/deeplit_robotics/pages/settings-speakers.css");
 
   let config = null;
 

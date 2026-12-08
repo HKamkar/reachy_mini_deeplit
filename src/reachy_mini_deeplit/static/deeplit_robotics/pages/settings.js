@@ -63,7 +63,7 @@ const SECTIONS = Object.freeze([
 const isOn = (toggleRow) => toggleRow.control.getAttribute("aria-checked") === "true";
 
 export async function mount({ root, signal }) {
-  await useStyle("/static/deeplit_robotics/styles/pages/settings.css");
+  await useStyle("/static/deeplit_robotics/pages/settings.css");
 
   /* conversation.status feeds five sections: one request, shared; Try again asks again. */
   let statusRequest = null;

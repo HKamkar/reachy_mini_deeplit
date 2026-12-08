@@ -37,8 +37,8 @@ const isOwn = (name) => name.startsWith(USER_PREFIX);
 
 export async function mount({ root, signal, navigate }) {
   await Promise.all([
-    useStyle("/static/deeplit_robotics/styles/pages/personalities.css"),
-    useStyle("/static/deeplit_robotics/styles/pages/tools.css"),
+    useStyle("/static/deeplit_robotics/pages/personalities.css"),
+    useStyle("/static/deeplit_robotics/pages/tools.css"),
   ]);
 
   const state = { items: null, current: null, startup: null, locked: false, lockedTo: null, applying: null };

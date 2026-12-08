@@ -61,7 +61,7 @@ const TIMINGS = Object.freeze([
 ]);
 
 export async function mount({ root, signal, navigate }) {
-  await useStyle("/static/deeplit_robotics/styles/pages/talk.css");
+  await useStyle("/static/deeplit_robotics/pages/talk.css");
 
   let muted = false;
   let micKnown = false;

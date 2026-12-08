@@ -77,7 +77,7 @@ function capitalize(text) {
 }
 
 export async function mount({ root, signal }) {
-  await useStyle("/static/deeplit_robotics/styles/pages/vision.css");
+  await useStyle("/static/deeplit_robotics/pages/vision.css");
 
   let config = null;
   let camera = null;

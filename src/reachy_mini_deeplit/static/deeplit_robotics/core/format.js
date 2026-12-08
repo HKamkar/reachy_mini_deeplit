@@ -56,5 +56,5 @@ const AVATARS = Object.freeze({
  * a personality made by the owner gets the default one.
  */
 export function avatarFor(name) {
-  return `/static/deeplit_robotics/img/avatars/${(AVATARS[name] || AVATARS.default).replace(".svg", ".png")}`;
+  return `/static/deeplit_robotics/img/av/${(AVATARS[name] || AVATARS.default).replace(".svg", ".png")}`;
 }

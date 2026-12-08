@@ -40,7 +40,7 @@ function scopeLead(scope, size = 40) {
 }
 
 export async function mount({ root, signal, params }) {
-  await useStyle("/static/deeplit_robotics/styles/pages/memory.css");
+  await useStyle("/static/deeplit_robotics/pages/memory.css");
 
   let overview = null;
   let scope = params.get("scope") || "";

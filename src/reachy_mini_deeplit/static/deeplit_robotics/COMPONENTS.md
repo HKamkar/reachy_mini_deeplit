@@ -12,7 +12,7 @@ is not used by it.
   `icons.js` (`icon(name)`; the only icon set).
 - `ui/`: the shared components. `controls.js`, `layout.js`, `overlay.js`, `shell.js` (header and the one menu).
 - `styles/`: `tokens.css` (every colour, size, radius, duration), `base.css`, `components.css`, `shell.css`;
-  `styles/pages/<page>.css`, one per page, loaded by the page itself.
+  `pages/<page>.css`, one per page, loaded by the page itself.
 - `pages/<page>.js`: one module per page.
 
 ## A page
@@ -23,7 +23,7 @@ import { call, describeError, listen } from "../core/rpc.js";
 import { pageHeader, section } from "../ui/layout.js";
 
 export async function mount({ root, signal, params, navigate }) {
-  await useStyle("/static/deeplit_robotics/styles/pages/example.css"); // only if the page needs its own CSS
+  await useStyle("/static/deeplit_robotics/pages/example.css"); // only if the page needs its own CSS
   root.append(pageHeader("Example", { lede: "One sentence on what this page is for." }), section("Part", {}, ...));
   // fetch with call(); everything listening ends with `signal` (listen(method, fn, signal), on(el, type, fn, signal)).
 }

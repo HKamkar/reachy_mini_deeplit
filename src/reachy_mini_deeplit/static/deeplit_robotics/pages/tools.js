@@ -173,7 +173,7 @@ export function toolPicker({ onChange } = {}) {
 }
 
 export async function mount({ root, signal, params }) {
-  await useStyle("/static/deeplit_robotics/styles/pages/tools.css");
+  await useStyle("/static/deeplit_robotics/pages/tools.css");
 
   const fromPersonalities = params.get("from") === "personalities";
   let profile = params.get("profile");
