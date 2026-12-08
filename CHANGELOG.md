@@ -7,6 +7,13 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.5.2 (2026-12-08)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- Live vision: one track per thing (a book seen twice in a frame, or as a laptop, is one book), the same person kept as they move; tuned on the robot's first log
+
+
 ## 1.5.1 (2026-12-08)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
