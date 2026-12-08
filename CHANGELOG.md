@@ -7,6 +7,13 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.6.1 (2026-12-08)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- Back to 1.5.2's motion: 1.6.0's motion guard made the head vibrate and tilt on the robot; it comes back rebuilt and tested with real camera and audio timing
+
+
 ## 1.6.0 (2026-12-08)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
