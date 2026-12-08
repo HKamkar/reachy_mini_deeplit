@@ -2,7 +2,7 @@
 
 import { describeError } from "../js/api.js";
 import { h } from "../js/ui.js";
-import { getLiveVision, getLiveVisionLog, setLiveVisionEnabled } from "./api.js";
+import { LIVE_VISION_LOG_URL, getLiveVision, getLiveVisionLog, setLiveVisionEnabled } from "./api.js";
 import { plural, setStatus } from "./ui.js";
 
 const REFRESH_MS = 2000;
@@ -39,6 +39,12 @@ export async function mountLiveVisionView({ outlet, signal }) {
   const timingsLine = h("p", { class: "settings-hint" });
   const tracksBody = h("tbody");
   const downloadButton = h("button", { type: "button", class: "btn btn--secondary" }, "Download debug log");
+  // The Reachy Mini app's window ignores the button's download; a new window goes to the browser, which saves it.
+  const browserLink = h(
+    "a",
+    { class: "btn btn--secondary", href: LIVE_VISION_LOG_URL, target: "_blank", rel: "noopener" },
+    "Open in browser"
+  );
 
   outlet.replaceChildren(
     h(
@@ -115,9 +121,10 @@ export async function mountLiveVisionView({ outlet, signal }) {
             "p",
             { class: "settings-hint" },
             "What the models found in each frame of the last half hour, as directions and scores: no pictures. " +
-              "It is kept in memory only, and helps tune the tracker."
+              "It is kept in memory only, and helps tune the tracker. If the download does nothing (inside the " +
+              "Reachy Mini app), use Open in browser."
           ),
-          h("div", { class: "settings-actions" }, downloadButton)
+          h("div", { class: "settings-actions" }, downloadButton, browserLink)
         )
       )
     )
@@ -149,6 +156,7 @@ export async function mountLiveVisionView({ outlet, signal }) {
       : "";
     timingsLine.textContent = describeTimings(config.median_ms || {});
     downloadButton.disabled = !config.log_frames;
+    browserLink.hidden = !config.log_frames;
   }
 
   async function refresh() {

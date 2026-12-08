@@ -128,7 +128,7 @@ def register_deeplit_robotics_methods(console: "LocalStream", rpc: JsonRpcServer
             seconds_since_activity=console.seconds_since_activity,
             app_stopping=console._stop_event.is_set,
         )
-        register_live_vision_methods(rpc, instance_path=instance_path, feed=feed)
+        register_live_vision_methods(rpc, instance_path=instance_path, feed=feed, settings_app=console._settings_app)
     except Exception:
         logger.exception("Failed to register Deeplit Robotics' methods; its pages will be unavailable")
     logger.info("Reachy Mini Deeplit %s", APP_VERSION)

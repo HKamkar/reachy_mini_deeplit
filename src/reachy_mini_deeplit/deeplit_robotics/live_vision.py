@@ -251,6 +251,8 @@ class VisionFeed:
                     "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds"),
                     "yolo_size": update.yolo_size,
                     "faces": update.faces,
+                    "view": update.view,
+                    "body_yaw": update.body_yaw,
                     "found": update.found,
                     "events": update.events,
                     "ms": timings,

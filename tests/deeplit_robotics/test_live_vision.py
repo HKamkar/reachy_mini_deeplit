@@ -10,10 +10,12 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 import reachy_mini_deeplit.deeplit_robotics.live_vision as live_vision
 from reachy_mini_deeplit.deeplit_robotics.settings import DEEPLIT_ROBOTICS_SETTINGS_FILENAME, settings
-from reachy_mini_deeplit.deeplit_robotics.live_vision_routes import register_live_vision_methods
+from reachy_mini_deeplit.deeplit_robotics.live_vision_routes import LOG_PATH, register_live_vision_methods
 
 
 class FakeRobot:
@@ -63,6 +65,8 @@ class Update:
     events: list[dict[str, object]] = field(default_factory=list)
     found: list[dict[str, object]] = field(default_factory=list)
     timings_ms: dict[str, float] = field(default_factory=dict)
+    view: dict[str, float] = field(default_factory=lambda: {"yaw": 28.6, "pitch": 0.0, "width": 90.0, "height": 59.0})
+    body_yaw: float = 28.6
 
 
 class FakeEngine:
@@ -150,6 +154,7 @@ def test_the_thread_feeds_frames_and_reports_what_it_sees() -> None:
     assert set(status["median_ms"]) >= {"grab", "faces", "yolo_640"}
     lines = [json.loads(line) for line in feed.debug_log().splitlines()]
     assert lines[0]["found"] == [{"label": "person", "score": 0.9, "yaw": 0.0, "pitch": 0.0}]
+    assert lines[0]["view"]["width"] == 90.0 and lines[0]["body_yaw"] == 28.6, "a log can be replayed"
     assert lines[1]["events"][0]["kind"] == "appeared"
 
 
@@ -237,7 +242,8 @@ async def test_the_switch_is_saved_and_starts_and_stops_the_thread(tmp_path: Pat
     rpc = FakeRpc()
     engine = FakeEngine()
     feed = _feed(FakeRobot(), engine)
-    register_live_vision_methods(rpc, instance_path=tmp_path, feed=feed)  # type: ignore[arg-type]
+    app = FastAPI()
+    register_live_vision_methods(rpc, instance_path=tmp_path, feed=feed, settings_app=app)  # type: ignore[arg-type]
     assert (await rpc.methods["live_vision.config"]({}))["enabled"] is False
 
     turned_on = await rpc.methods["live_vision.set_config"]({"enabled": True})
@@ -245,6 +251,9 @@ async def test_the_switch_is_saved_and_starts_and_stops_the_thread(tmp_path: Pat
     assert json.loads((tmp_path / DEEPLIT_ROBOTICS_SETTINGS_FILENAME).read_text())["live_vision"] is True
     _wait(lambda: len(engine.calls) >= 2)
     assert (await rpc.methods["live_vision.log"]({}))["jsonl"].count("\n") >= 2
+    download = TestClient(app).get(LOG_PATH)
+    assert download.status_code == 200 and download.text.count("\n") >= 2
+    assert download.headers["content-disposition"].startswith('attachment; filename="live-vision-')
 
     turned_off = await rpc.methods["live_vision.set_config"]({"enabled": False})
     assert turned_off["enabled"] is False and turned_off["state"] == "off"
@@ -256,6 +265,6 @@ async def test_a_saved_switch_starts_the_thread_with_the_app(tmp_path: Path, mon
     monkeypatch.setattr(settings, "live_vision", True)
     engine = FakeEngine()
     feed = _feed(FakeRobot(), engine)
-    register_live_vision_methods(FakeRpc(), instance_path=tmp_path, feed=feed)  # type: ignore[arg-type]
+    register_live_vision_methods(FakeRpc(), instance_path=tmp_path, feed=feed, settings_app=None)  # type: ignore[arg-type]
     _wait(lambda: len(engine.calls) >= 1)
     feed.stop()
