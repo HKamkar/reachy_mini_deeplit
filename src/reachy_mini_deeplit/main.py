@@ -193,10 +193,9 @@ def run(
 
     app_lifecycle.wake_up_if_sleeping(robot, logger)
 
-    from reachy_mini_deeplit.deeplit_robotics.motion_guard import motion_guarded
+    from reachy_mini_deeplit.deeplit_robotics.speed_guard import speed_guarded
 
-    guarded_robot = motion_guarded(robot)
-    movement_manager = MovementManager(current_robot=guarded_robot)
+    movement_manager = MovementManager(current_robot=speed_guarded(robot))
 
     deps = ToolDependencies(
         reachy_mini=robot,
@@ -345,7 +344,7 @@ def run(
     # Audio-reactive head motion is driven by the daemon's wobbler, which
     # taps the media pipeline at push_audio_sample. The console stream pushes
     # assistant audio through that pipeline directly.
-    guarded_robot.enable_wobbling()
+    robot.enable_wobbling()
 
     timeout_minutes = resolve_app_timeout_minutes()
     if timeout_minutes is not None:

@@ -107,13 +107,16 @@ daemon locally, without that stream.
 - **On a phone**, "Add to Home Screen" gives it an icon (Reachy's head) and opens it full screen on an iPhone. Android
   opens it from the icon in the browser: Chrome installs full-screen apps only from https pages.
 
-## Safe motion
+## Safe speeds
 
-Every pose the app sends goes through the motion guard (`deeplit_robotics/motion_guard.py`, hooks in Pollen's
-`main.py`): guardrails (head pitch and roll 38 deg, body 155 deg, head yaw off the body 60 deg, head shift), each head
-motor kept inside its range by the SDK's own kinematics, speed and acceleration limits, face tracking and the speech
-sway computed in the app so they obey the same guardrails. Why and how, with the review of Pollen's SDK and app:
-[MOTION.md](MOTION.md).
+Some of Pollen's recorded emotions and dances command speeds no motor can follow, so the robot jumped (measured at
+100 Hz: the dance grid_snap turns the head at 4,000 deg/s, jackson_square 2,169, yeah_nod 1,500, chicken_peck
+shifts it at 2,000 mm/s, the emotion dying1 760 deg/s; the median of the 107 moves is 119 deg/s). The speed guard
+(`deeplit_robotics/speed_guard.py`, one hook in Pollen's `main.py`) sits where Pollen's movement loop sends every
+target to the motors and limits how far each may move from the last: head turn 180 deg/s, head shift 300 mm/s, body
+turn 120 deg/s, antennas 600 deg/s. Every source is covered (dances, emotions, speech gestures, idle moves, tools);
+gentle moves are unchanged. In the simulator the guarded dances and emotions moved no faster than a steady turn at
+those limits.
 
 ## Memory
 
