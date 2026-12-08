@@ -3,6 +3,7 @@
 Deeplit Robotics' additions to Pollen Robotics' [Reachy Mini conversation app](https://github.com/pollen-robotics/reachy_mini_conversation_app).
 Everything in [README.md](README.md) holds; this file describes what Deeplit Robotics adds:
 
+- [The app](#the-app): deeplit® Robotics' own web app for the robot, in deeplit.ai's design, installable on a phone.
 - [Deeplit Robotics voice](#deeplit-robotics-voice): Deeplit Robotics' own speech server, every model in it changeable.
 - [Memory](#memory): each personality remembers on its own, with household facts they all share, and its conversation.
 - [Telling voices apart](#telling-voices-apart): with 2 or 3 people in the room, the robot knows who said what.
@@ -14,7 +15,7 @@ The app installs on the robot as its own app, next to Pollen's (package `reachy_
 
 ## Settings
 
-Choose the backend in **Settings → Connection**; the Deeplit Robotics services and Speakers settings are
+Choose the backend in **Settings → Connection**; the Deeplit Robotics services and Voices in the room settings are
 saved in the instance directory's `deeplit_robotics.json`, readable by its owner only, and the page never shows a key
 again (leave a key field empty to keep it). The `.env` gives starting values; what is saved in Settings wins.
 
@@ -59,10 +60,8 @@ daemon locally, without that stream.
   when the robot wakes up after booting, and when an antenna of an idle robot is touched. The choice is kept by the
   daemon (`/api/apps/startup-app`), across reboots and updates; switched off, the robot starts no app by itself (it
   only clears this app, never another app's choice). A robot whose software has no startup app says so.
-- **The page** is served by the app at `http://reachy-mini.local:7860` (the robot's name on your network): settings,
-  the conversation, Memory and Speakers, in any browser.
-- **On a phone**, "Add to Home Screen" gives it an icon (Reachy's head) and opens it full screen on an iPhone. Android
-  opens it from the icon in the browser: Chrome installs full-screen apps only from https pages.
+- **The app** is served by the robot at `http://reachy-mini.local:7860` (the robot's name on your network), in any
+  browser; see [The app](#the-app).
 
 ## Memory
 
@@ -79,10 +78,10 @@ uploaded. It works with every backend.
   personality's session opens it gets its last 30 turns (up to 4,000 characters) and a summary of older ones,
   `conversations/<name>.summary.json`. Only the Azure OpenAI realtime mode (up to 1.6) wrote summaries; one already
   written is still given, and older turns are no longer folded into it. The opening greeting is not saved.
-- **The Memory page** (header button **Memory**) shows each personality's and the household's facts: move a fact
+- **The Memory page** (menu: **Memory**) shows each personality's and the household's facts: move a fact
   between a personality and the household, remove it, clear a list, or forget a personality's conversation. Deleting a
   personality deletes its memory too.
-- **The conversation panel** (header button with the speech bubble) has a **Clear** button: after a confirmation the
+- **The conversation** (beside the presence on Talk; the **Conversation** button on a phone) has a **Clear** button: after a confirmation the
   active personality forgets the conversation (saved turns and summary deleted, the live session started over); facts
   stay. Switching personality starts the panel over with that personality's own conversation.
 - **The phone app** calls `memory.list`, `memory.forget` and `memory.clear` without a list: they act on what the active
@@ -102,7 +101,7 @@ what. It does not know who anyone is yet: no names and no enrolment. All of it i
   ahead (by 0.15); under 0.6 s it gets no number. Speech is measured against the turn's own background, so a quiet or
   distant voice still counts.
 - **Why a line has no number.** The Talk view says it in place of the speaker: too little speech, too short to be sure,
-  not sure who, 4 voices heard already, or the service unavailable or too slow. The **Speakers** page lists the last 20
+  not sure who, 4 voices heard already, or the service unavailable or too slow. **Recent turns** (Settings, Voices in the room) lists the last 20
   turns with their result, closeness, lead and length of speech, to set the thresholds for a room.
 - **What the model hears.** A short system note after the user's words: "Speaker 2 is speaking." (with "a voice not
   heard before" the first time). The prompt tells it to keep people apart and never call anyone by a number.
@@ -110,13 +109,13 @@ what. It does not know who anyone is yet: no names and no enrolment. All of it i
 - **Privacy.** The service keeps nothing and logs no audio. The app keeps the voice prints in memory only and forgets
   them when it restarts, on **Start over**, or after 30 minutes without speech.
 - **Settings.** **Settings → Deeplit Robotics services** holds one address and one key for all of Deeplit Robotics'
-  cloud services; each service is a path under that address, so a new service needs no new setting. The **Speakers**
-  page (header button) has the on/off switch, **Start over** and the recent turns. Changes restart the conversation.
+  cloud services; each service is a path under that address, so a new service needs no new setting. **Voices in the
+  room** (Settings) has the on/off switch, **Start over** and the recent turns. Changes restart the conversation.
 
 ## Live vision
 
 The robot looks around with its own processor, for privacy: people (and whether they look at it) and objects, by
-direction, so a head turn does not lose them. Switch it on on the **Vision** page (header button); it is off by
+direction, so a head turn does not lose them. Switch it on on the **Vision** page; it is off by
 default and needs the camera switched on.
 
 - **What runs.** Deeplit Robotics vision, in one background thread of the app at the lowest priority, so the
@@ -129,7 +128,7 @@ default and needs the camera switched on.
 - **The Vision page** shows what the robot sees now (the line the language model will read), each person and object
   with its direction, the time each model takes and the share of a core. **Download debug log** gives what the
   models found in each frame of the last half hour, as directions and scores: no pictures.
-- **What the personality knows.** Tick **live_vision** in a personality's Tools to let it see: a passive ability,
+- **What the personality knows.** Switch the personality on under **Who can see** on the Vision page to let it see: a passive ability,
   never a tool the model calls. Then, when you start speaking and the scene has changed, the conversation gets one
   short system note, "What your camera sees now: In view: a person (ahead close, looking at you), a laptop (20° left
   low)", replacing the previous one, and the prompt tells the model what the note is (never read it out, it can be
@@ -143,20 +142,46 @@ default and needs the camera switched on.
 - **Private.** The vision package is Deeplit Robotics' private code: the release adds it, with its model, to the
   private Hugging Face Space only. A copy of the app without it shows Live vision as not installed.
 
+## The app
+
+deeplit® Robotics' own web app replaces Pollen's page (owner, 2026-12-08: a modern, installable app in deeplit.ai's
+design system, light on the robot, with shared components; separate from Pollen's page). It lives entirely in
+`static/deeplit_robotics/`; Pollen's page files are untouched and unused.
+
+- **One menu, the same on every page:** Talk, Personalities, Memory, Vision, Tools, Settings (and Accessory with an NFC
+  reader). A pill navigation from 992 px, a menu button with a full-screen sheet below that.
+- **Talk** shows the robot's presence: rings that move with the real voice level of whoever speaks
+  (`conversation.level`), the state in words, the conversation beside it, the language and the personality.
+- **Vision** is the one place for seeing: the camera, Live vision, who can see, a top-down view of what the robot sees,
+  glances and diagnostics. **Settings** holds Voices in the room (the old Speakers page).
+- **Design:** deeplit.ai's tokens, fonts (Inter Tight, DM Sans, Chivo Mono, self-hosted) and logo; a light theme drawn
+  from the same palette, following the device or chosen in Settings (or `?theme=` from the desktop app).
+- **Light on the robot:** plain ES modules with no framework and no build; each page and its stylesheet load the first
+  time it is opened; 47-128 kB per page; the personality drawings as 11 kB images instead of 100-240 kB SVGs.
+- **Installable:** a manifest and a service worker (`/sw.js`, its cache named after the version). On an iPhone, Share >
+  Add to Home Screen opens it full screen. Chrome and Edge install apps only from a secure (https) address, so on
+  `http://reachy-mini.local` they offer "Add to Home screen" as a shortcut; the service worker runs only on https.
+- **Sign in** (`/static/deeplit_robotics/sign-in.html`) is designed for later remote access; no sign-in exists yet, and
+  the page says so.
+- **Built from shared parts:** `core/` (connection, router, state, theme, icons), `ui/` (controls, layout, overlays,
+  the shell), `pages/`. `COMPONENTS.md` there is the guide for adding a page. `tests/deeplit_robotics/test_page.py`
+  checks imports, routes against the menu, CSS variables, the RPC methods called and what / serves.
+
 ## How it is built on Pollen's app
 
 Robot apps share one Python environment, so this app needs its own package name: Pollen's `reachy_mini_conversation_app`
 becomes `reachy_mini_deeplit`. The rename is done by script, and Deeplit Robotics' code stays out of Pollen's files:
 
 - **Deeplit Robotics' code** is in `src/reachy_mini_deeplit/deeplit_robotics/` (backends, settings, memory, speakers,
-  conversations, routes), `src/reachy_mini_deeplit/static/deeplit_robotics/` (the page's additions) and
+  conversations, routes), `src/reachy_mini_deeplit/static/deeplit_robotics/` (the app) and
   `tests/deeplit_robotics/`.
 - **Pollen's files carry only hooks**, about 200 lines in all: `git diff pollen` shows every one. The main ones:
   `huggingface_realtime.py` (`_on_event`, `_on_session_open`, `_on_user_transcript`, `_wire_audio`,
   `_queue_reply_audio`, `_follows_up`, `GREETING_RESPONSE_CREATE`), `main.py` (`handler_class()`), `console.py`
   (`register_deeplit_robotics_methods`), `config.py` (asks the modes table), `settings_store.py`, `prompts.py`, the
   `remember` / `forget` tools, the tool loader and Tools catalog (`tools/core_tools.py`, `personality.py`: Deeplit
-  Robotics' own tools, listed in `deeplit_robotics/extension_tools.py`), and on the page `main.js`, `index.html`, `settings.js` and `conversation-panel.js`.
+  Robotics' own tools, listed in `deeplit_robotics/extension_tools.py`). The page is ours: one line in `console.py`
+  serves `static/deeplit_robotics/index.html` at `/`; Pollen's page files carry no hooks.
   Pollen's own tests pass unchanged.
 - **A new backend** is one entry in `deeplit_robotics/modes.py`.
 - **Pollen's updates:** `.venv/bin/python scripts/update_pollen.py` (or a tag of Pollen's) renames Pollen's new version

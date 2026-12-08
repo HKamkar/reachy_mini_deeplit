@@ -1,133 +1,85 @@
-"""The Deeplit Robotics extension of the web page, loaded next to Pollen's page.
+"""deeplit® Robotics' own web app (static/deeplit_robotics/), served at / in place of Pollen's page.
 
-The extension adds itself to Pollen's DOM at run time, so a change in Pollen's files can silently drop a part of
-it. These tests pin what it relies on: the files that load it, Pollen's DOM anchors and hook events, and the
-exports it imports from Pollen's modules.
+The app is plain ES modules with no build step, so these tests stand in for a compiler: every import resolves to an
+export, every script parses, every route has its page and its menu item, every CSS variable is defined, every RPC
+method the app calls exists on the robot, and the page is the one served at /.
 """
 
 import re
+import json
 import shutil
 import subprocess
+from types import SimpleNamespace
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from reachy_mini_deeplit.console import LocalStream
 
 
 STATIC = Path(__file__).resolve().parents[2] / "src" / "reachy_mini_deeplit" / "static"
-EXTENSION = STATIC / "deeplit_robotics"
-EXTENSION_SCRIPTS = sorted(EXTENSION.glob("*.js"))
+APP = STATIC / "deeplit_robotics"
+SCRIPTS = sorted(APP.rglob("*.js"))
+STYLES = sorted(APP.rglob("*.css"))
 
 IMPORT = re.compile(r'import\s*\{([^}]*)\}\s*from\s*"([^"]+)"')
-LISTENED_EVENT = re.compile(r'addEventListener\(\s*"([a-z]+:[a-z]+)"')
-DISPATCHED_EVENT = re.compile(r'new CustomEvent\(\s*"([^"]+)"')
-
-# (Pollen's file, text that must be in it): the anchors behind the extension's selectors and hooks.
-POLLEN_ANCHORS = [
-    # Header links go before the conversation button; their routes find them in the header's actions.
-    ("index.html", 'data-component="conversation-toggle"'),
-    ("index.html", 'class="app-shell__actions"'),
-    ("index.html", 'id="view-outlet"'),
-    ("style.css", ".app-shell__tools {"),
-    ("style.css", ".app-shell__icon-btn.is-active {"),
-    # The Speakers page opens Settings through the gear, so closing Settings comes back.
-    ("index.html", 'data-action="open-settings"'),
-    ("js/main.js", "const gear = $('[data-action=\"open-settings\"]');"),
-    # Settings: the connection form's select and local fields, the status rows, and the five hooks.
-    ("js/views/settings.js", '{ class: "view view--settings" }'),
-    ("js/views/settings.js", '{ class: "settings-select", name: "hf_mode" }'),
-    ("js/views/settings.js", '"data-role": "hf-local-fields"'),
-    ("js/views/settings.js", '{ class: "settings-section" }'),
-    ("js/views/settings.js", 'h("dd", { class: "settings-status-value" }, value)'),
-    ("js/views/settings.js", 'form.setAttribute("aria-busy", "true");'),
-    (
-        "js/views/settings.js",
-        "[...hfModeSelect.options].some((option) => option.value === payload?.hf_connection_mode)",
-    ),
-    ("js/views/settings.js", "|| hfModeSelect.selectedOptions[0]?.dataset.hint ||"),
-    ("js/views/settings.js", 'return mode || "-";'),
-    # Talk: the conversation panel's title row takes the Clear button; the panel clears itself and shows speakers.
-    ("js/views/talk.js", '{ class: "view view--talk" }'),
-    ("js/components/conversation-panel.js", '{ id: "talk-log", class: "talk-log", "aria-label": "Conversation" }'),
-    ("js/components/conversation-panel.js", 'h("h2", { class: "talk-log__title" }, "Conversation")'),
-    ("js/components/conversation-panel.js", '"conversation.cleared": onCleared,'),
-    ("js/components/conversation-panel.js", "speaker_reason: reason"),
-    ("style.css", ".settings-status.is-error {"),
-]
+DYNAMIC_IMPORT = re.compile(r'import\("([^"]+)"\)')
+ROUTE = re.compile(r'\{ name: "([a-z]+)", path: "(#/[a-z]*)", load: \(\) => import\("\./pages/([a-z]+)\.js"\) \}')
+MENU_ITEM = re.compile(r'name: "([a-z]+)",\s*path: "(#/[a-z]*)"')
+CALL = re.compile(r'\bcall\(\s*"([a-z_]+\.[a-z_]+)"')
+LISTEN = re.compile(r'\blisten\(\s*"([a-z_]+\.[a-z_]+)"')
 
 
-def _imports(script: Path) -> list[tuple[list[str], Path]]:
-    """Each named import of a script, with the file it resolves to under static/."""
-    imports = []
-    for names, specifier in IMPORT.findall(script.read_text(encoding="utf-8")):
-        if specifier.startswith("/static/"):
-            target = STATIC / specifier.removeprefix("/static/")
-        else:
-            target = (script.parent / specifier).resolve()
-        imports.append(([name.strip() for name in names.split(",") if name.strip()], target))
-    return imports
+def _resolve(script: Path, specifier: str) -> Path:
+    if specifier.startswith("/static/"):
+        return STATIC / specifier.removeprefix("/static/")
+    return (script.parent / specifier).resolve()
 
 
 def _exports(module: Path, name: str) -> bool:
-    """Whether a module exports `name` with a declaration."""
-    pattern = rf"export\s+(?:async\s+)?(?:function|const|let|class)\s+{re.escape(name)}(?![\w$])"
-    return re.search(pattern, module.read_text(encoding="utf-8")) is not None
+    text = module.read_text(encoding="utf-8")
+    declared = rf"export\s+(?:async\s+)?(?:function|const|let|class)\s+{re.escape(name)}(?![\w$])"
+    listed = rf"export\s*\{{[^}}]*\b{re.escape(name)}\b"
+    return re.search(declared, text) is not None or re.search(listed, text) is not None
 
 
-def test_extension_files_exist_and_are_loaded() -> None:
-    """The page loads the extension's stylesheet, and main.js its routes and install call."""
-    for name in ("deeplit_robotics.js", "deeplit_robotics.css", "memory.js", "speakers.js", "live_vision.js"):
-        assert (EXTENSION / name).is_file(), name
-
-    index = (STATIC / "index.html").read_text(encoding="utf-8")
-    pollen_css = index.index('<link rel="stylesheet" href="/static/style.css" />')
-    extension_css = index.index('<link rel="stylesheet" href="/static/deeplit_robotics/deeplit_robotics.css" />')
-    assert pollen_css < extension_css, "the extension's rules must come after Pollen's"
-    assert "<title>Reachy Mini Deeplit Robotics</title>" in index
-
-    main = (STATIC / "js" / "main.js").read_text(encoding="utf-8")
-    assert (
-        'import { deeplitRoboticsRoutes, installDeeplitRobotics } from "../deeplit_robotics/deeplit_robotics.js";'
-        in main
-    )
-    assert "      ...deeplitRoboticsRoutes,\n" in main
-    assert "  startAccessoryTracking();\n  installDeeplitRobotics();\n" in main
+@pytest.mark.parametrize("script", SCRIPTS, ids=lambda path: path.relative_to(APP).as_posix())
+def test_imports_resolve_to_exports_inside_the_app(script: Path) -> None:
+    """Each named import names a real export, and the app imports nothing of Pollen's page."""
+    for names, specifier in IMPORT.findall(script.read_text(encoding="utf-8")):
+        target = _resolve(script, specifier)
+        assert target.is_relative_to(APP), f"{script.name} imports {specifier} from outside the app"
+        assert target.is_file(), f"{script.name}: {specifier} does not exist"
+        for name in (part.strip().split(" as ")[0] for part in names.split(",") if part.strip()):
+            assert _exports(target, name), f"{script.name}: {target.name} has no export {name}"
 
 
-@pytest.mark.parametrize(("pollen_file", "anchor"), POLLEN_ANCHORS)
-def test_pollen_anchor_exists(pollen_file: str, anchor: str) -> None:
-    """Every DOM anchor and hook the extension relies on is still in Pollen's files."""
-    assert anchor in (STATIC / pollen_file).read_text(encoding="utf-8")
+def test_every_route_has_a_page_and_a_menu_item() -> None:
+    """The one menu lists every route, in the same order, and every page module mounts."""
+    routes = ROUTE.findall((APP / "app.js").read_text(encoding="utf-8"))
+    menu = MENU_ITEM.findall((APP / "ui" / "shell.js").read_text(encoding="utf-8"))
+    assert routes and [(name, path) for name, path, _ in routes] == menu
+    for _, _, page in routes:
+        assert _exports(APP / "pages" / f"{page}.js", "mount"), page
+    for specifier in DYNAMIC_IMPORT.findall((APP / "app.js").read_text(encoding="utf-8")):
+        assert _resolve(APP / "app.js", specifier).is_file(), specifier
 
 
-@pytest.mark.parametrize("script", [*EXTENSION_SCRIPTS, STATIC / "js" / "main.js"], ids=lambda path: path.name)
-def test_imports_resolve_to_exports(script: Path) -> None:
-    """Each module the extension imports exists, and exports every name taken from it."""
-    for names, target in _imports(script):
-        assert target.is_file(), f"{script.name} imports missing {target}"
-        # Pollen's modules by main.js's own URL (/static/js/...): another URL would load a second api.js and socket.
-        assert target.is_relative_to(STATIC / "js") or target.is_relative_to(EXTENSION), target
-        for name in names:
-            assert _exports(target, name), f"{target.name} does not export {name} ({script.name})"
-
-
-def test_listened_events_are_dispatched_by_pollen_settings() -> None:
-    """The events the extension listens for are the ones Pollen's connection form dispatches."""
-    listened = {
-        event for script in EXTENSION_SCRIPTS for event in LISTENED_EVENT.findall(script.read_text(encoding="utf-8"))
-    }
-    dispatched = set(DISPATCHED_EVENT.findall((STATIC / "js" / "views" / "settings.js").read_text(encoding="utf-8")))
-    assert listened == {"connection:status"}
-    assert listened <= dispatched
+def test_routes_keep_pollens_addresses() -> None:
+    """Links into the old page (#/personalities, #/settings ...) still land on the same pages."""
+    paths = {path for _, path, _ in ROUTE.findall((APP / "app.js").read_text(encoding="utf-8"))}
+    assert {"#/", "#/personalities", "#/settings", "#/tools", "#/accessory"} <= paths
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-@pytest.mark.parametrize("script", sorted(STATIC.rglob("*.js")), ids=lambda path: path.relative_to(STATIC).as_posix())
+@pytest.mark.parametrize("script", SCRIPTS, ids=lambda path: path.relative_to(APP).as_posix())
 def test_script_parses(script: Path) -> None:
-    """Every script parses: main.js imports the extension statically, so one syntax error blanks the page."""
-    node = shutil.which("node")
-    assert node is not None
+    """Every module parses: one syntax error would blank the page."""
     result = subprocess.run(
-        [node, "--input-type=module", "--check"],
+        [shutil.which("node") or "node", "--input-type=module", "--check"],
         input=script.read_text(encoding="utf-8"),
         capture_output=True,
         text=True,
@@ -137,23 +89,97 @@ def test_script_parses(script: Path) -> None:
     assert result.returncode == 0, result.stderr
 
 
+def test_every_css_variable_used_is_defined() -> None:
+    """Colours, sizes and durations come from tokens.css (or a variable the app sets itself)."""
+    defined: set[str] = set()
+    used: dict[str, str] = {}
+    for path in [*STYLES, *SCRIPTS]:
+        text = path.read_text(encoding="utf-8")
+        defined |= set(re.findall(r"(--[a-z0-9-]+)\s*:", text))
+        defined |= set(re.findall(r'setProperty\(\s*[`"\'](--[a-z0-9-]+)', text))
+        defined |= set(re.findall(r'"(--[a-z0-9-]+)"\s*:', text))
+        for name in re.findall(r"var\((--[a-z0-9-]+)", text):
+            used.setdefault(name, path.name)
+    missing = {name: where for name, where in used.items() if name not in defined}
+    assert not missing, missing
+
+
+def _console(tmp_path: Path) -> tuple[FastAPI, LocalStream]:
+    app = FastAPI()
+    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    # With tool dependencies, as on the robot: the camera switch (vision.*) is registered only then.
+    stream = LocalStream(MagicMock(), robot, settings_app=app, instance_path=str(tmp_path), tool_deps=MagicMock())
+    stream._init_settings_ui_if_needed()
+    return app, stream
+
+
+def test_every_method_the_app_calls_exists_on_the_robot(tmp_path: Path) -> None:
+    """A renamed or removed method would fail only on the robot; catch it here."""
+    called = {method for script in SCRIPTS for method in CALL.findall(script.read_text(encoding="utf-8"))}
+    assert len(called) > 20, "too few calls found: the pattern no longer matches the app's code"
+    _, stream = _console(tmp_path)
+    assert stream._rpc is not None
+    missing = called - set(stream._rpc._methods)
+    assert not missing, missing
+
+
+def test_the_app_listens_only_to_events_the_robot_sends() -> None:
+    """Pushed events the app waits for are ones the app on the robot broadcasts."""
+    package = STATIC.parent
+    sent: set[str] = set()
+    for source in package.rglob("*.py"):
+        sent |= set(re.findall(r'"((?:conversation|rfid)\.[a-z]+)"', source.read_text(encoding="utf-8")))
+    listened = {method for script in SCRIPTS for method in LISTEN.findall(script.read_text(encoding="utf-8"))}
+    assert listened and listened <= sent, listened - sent
+
+
+def test_the_app_is_the_page_served_at_the_root(tmp_path: Path) -> None:
+    """GET / serves deeplit® Robotics' app, and every file it links is served."""
+    app, _ = _console(tmp_path)
+    client = TestClient(app)
+
+    page = client.get("/").text
+    assert "<title>Reachy Mini · deeplit® Robotics</title>" in page
+    assets = re.findall(r'(?:href|src)="(/static/deeplit_robotics/[^"]+)"', page)
+    assert len(assets) > 8
+    for asset in assets:
+        assert client.get(asset).status_code == 200, asset
+
+
 def test_the_page_can_be_added_to_a_phone_home_screen() -> None:
     """The manifest and icons exist and the page links them, so it opens full screen from a home-screen icon."""
-    import json
-
-    index = (STATIC / "index.html").read_text(encoding="utf-8")
+    index = (APP / "index.html").read_text(encoding="utf-8")
     assert '<link rel="manifest" href="/static/deeplit_robotics/manifest.webmanifest" />' in index
-    assert '<link rel="apple-touch-icon" href="/static/deeplit_robotics/icon-180.png" />' in index
-    assert '<meta name="apple-mobile-web-app-capable" content="yes" />' in index
-
-    manifest = json.loads((EXTENSION / "manifest.webmanifest").read_text(encoding="utf-8"))
+    assert '<link rel="apple-touch-icon" href="/static/deeplit_robotics/img/icon-180.png" />' in index
+    manifest = json.loads((APP / "manifest.webmanifest").read_text(encoding="utf-8"))
     assert manifest["display"] == "standalone" and manifest["start_url"] == "/"
-    assert (EXTENSION / "icon-180.png").read_bytes().startswith(b"\x89PNG")
+    assert manifest["name"] == "deeplit® Robotics"
     for icon in manifest["icons"]:
-        assert (STATIC / icon["src"].removeprefix("/static/")).read_bytes().startswith(b"\x89PNG"), icon["src"]
+        assert (STATIC / icon["src"].removeprefix("/static/")).is_file(), icon["src"]
 
 
-def test_settings_get_the_start_with_the_robot_switch() -> None:
-    """The Settings view adds the switch after the services section."""
-    script = (EXTENSION / "deeplit_robotics.js").read_text(encoding="utf-8")
-    assert 'addPart("start with the robot", () => addStartupSection(view));' in script
+def test_nothing_is_loaded_from_outside_the_robot() -> None:
+    """Fonts and images are served by the robot itself: the page works without the internet."""
+    for path in [*STYLES, APP / "index.html"]:
+        text = path.read_text(encoding="utf-8")
+        assert "googleapis" not in text and "gstatic" not in text, path.name
+        for url in re.findall(r'url\("?([^")]+)"?\)', text):
+            assert not url.startswith("http"), (path.name, url)
+
+
+def test_the_service_worker_is_served_at_the_root_with_the_app_version(tmp_path: Path) -> None:
+    """At /sw.js it can cover the whole app; its cache is named after the version, so a release replaces it."""
+    from reachy_mini_deeplit.deeplit_robotics.routes import APP_VERSION
+
+    app, _ = _console(tmp_path)
+    response = TestClient(app).get("/sw.js")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/javascript")
+    assert f'const VERSION = "{APP_VERSION}";' in response.text
+
+
+def test_every_file_the_service_worker_caches_exists() -> None:
+    """One missing file would make the whole install fail (cache.addAll is all or nothing)."""
+    source = (APP / "sw.js").read_text(encoding="utf-8")
+    for path in re.findall(r"`\$\{APP\}([^`]+)`", source):
+        assert (APP / path).is_file(), path

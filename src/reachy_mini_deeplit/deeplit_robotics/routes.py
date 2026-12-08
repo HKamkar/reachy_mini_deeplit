@@ -19,6 +19,7 @@ from reachy_mini_deeplit.deeplit_robotics.modes import MODES
 from reachy_mini_deeplit.deeplit_robotics.glance import Glancer
 from reachy_mini_deeplit.deeplit_robotics.memory import delete_memory_list
 from reachy_mini_deeplit.deeplit_robotics.settings import settings
+from reachy_mini_deeplit.deeplit_robotics.app_routes import register_app_routes
 from reachy_mini_deeplit.deeplit_robotics.live_vision import VisionFeed
 from reachy_mini_deeplit.deeplit_robotics.vision_scene import personality_sees
 from reachy_mini_deeplit.deeplit_robotics.memory_routes import register_memory_methods
@@ -109,6 +110,7 @@ def register_deeplit_robotics_methods(console: "LocalStream", rpc: JsonRpcServer
             refresh_instructions=console._refresh_instructions,
             forget_live_conversation=console._conversation_panel.forget,
         )
+        register_app_routes(console._settings_app, APP_VERSION)
         register_services_methods(rpc, instance_path=instance_path, restart=console.request_backend_restart)
         register_startup_methods(rpc, robot=console._robot)
         register_speaker_methods(

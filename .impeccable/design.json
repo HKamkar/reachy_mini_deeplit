@@ -1,0 +1,730 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T18:49:10+00:00",
+  "title": "Design System: deeplit® Robotics for Reachy Mini",
+  "extensions": {
+    "colorMeta": {
+      "tomato": {
+        "role": "primary",
+        "displayName": "Tomato",
+        "canonical": "#f46d6b",
+        "tonalRamp": [
+          "#492120",
+          "#7a3636",
+          "#ab4c4b",
+          "#dc6260",
+          "#f68381",
+          "#f8a7a6",
+          "#fbcccb",
+          "#feeded"
+        ]
+      },
+      "purple": {
+        "role": "primary",
+        "displayName": "Brand Purple",
+        "canonical": "#732cff",
+        "tonalRamp": [
+          "#230d4d",
+          "#3a1680",
+          "#501fb2",
+          "#6828e6",
+          "#884cff",
+          "#ab80ff",
+          "#ceb5ff",
+          "#eee6ff"
+        ]
+      },
+      "midnight": {
+        "role": "neutral",
+        "displayName": "Midnight",
+        "canonical": "#000220",
+        "tonalRamp": [
+          "#00010a",
+          "#000110",
+          "#000116",
+          "#00021d",
+          "#262841",
+          "#666779",
+          "#a6a6b1",
+          "#e0e1e4"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#0e0f2b",
+        "tonalRamp": [
+          "#04050d",
+          "#070816",
+          "#0a0a1e",
+          "#0d0e27",
+          "#32334b",
+          "#6e6f80",
+          "#ababb5",
+          "#e2e2e6"
+        ]
+      },
+      "lavender": {
+        "role": "neutral",
+        "displayName": "Lavender",
+        "canonical": "#aeb9e1",
+        "tonalRamp": [
+          "#343844",
+          "#575c70",
+          "#7a829e",
+          "#9da6ca",
+          "#bac4e6",
+          "#ced5ed",
+          "#e3e6f4",
+          "#f5f7fb"
+        ]
+      },
+      "mist": {
+        "role": "neutral",
+        "displayName": "Mist",
+        "canonical": "#e5ebfd",
+        "tonalRamp": [
+          "#45474c",
+          "#72767e",
+          "#a0a4b1",
+          "#ced4e4",
+          "#e9eefd",
+          "#eff3fe",
+          "#f6f8fe",
+          "#fcfdff"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line Grey",
+        "canonical": "#85859e",
+        "tonalRamp": [
+          "#28282f",
+          "#42424f",
+          "#5d5d6f",
+          "#78788e",
+          "#9797ad",
+          "#b6b6c5",
+          "#d4d4dd",
+          "#f0f0f3"
+        ]
+      },
+      "steel": {
+        "role": "neutral",
+        "displayName": "Steel",
+        "canonical": "#535e82",
+        "tonalRamp": [
+          "#191c27",
+          "#2a2f41",
+          "#3a425b",
+          "#4b5575",
+          "#6d7695",
+          "#989eb4",
+          "#c3c7d3",
+          "#eaecf0"
+        ]
+      },
+      "slate": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "canonical": "#606283",
+        "tonalRamp": [
+          "#1d1d27",
+          "#303142",
+          "#43455c",
+          "#565876",
+          "#787a96",
+          "#a0a1b5",
+          "#c7c8d4",
+          "#ececf0"
+        ]
+      },
+      "peach": {
+        "role": "status",
+        "displayName": "Peach (dark warning)",
+        "canonical": "#fbad7c",
+        "tonalRamp": [
+          "#4b3425",
+          "#7e563e",
+          "#b07957",
+          "#e29c70",
+          "#fcb990",
+          "#fdceb0",
+          "#fee2d1",
+          "#fff5ef"
+        ]
+      },
+      "blush": {
+        "role": "tertiary",
+        "displayName": "Blush",
+        "canonical": "#ffd0cf",
+        "tonalRamp": [
+          "#4d3e3e",
+          "#806868",
+          "#b29291",
+          "#e6bbba",
+          "#ffd7d6",
+          "#ffe3e2",
+          "#ffefee",
+          "#fff9f9"
+        ]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "Ink Surface (dark)",
+        "canonical": "#080a29",
+        "tonalRamp": [
+          "#02030c",
+          "#040514",
+          "#06071d",
+          "#070925",
+          "#2d2f49",
+          "#6b6c7f",
+          "#a9a9b4",
+          "#e1e2e5"
+        ]
+      },
+      "dark-surface-raised": {
+        "role": "neutral",
+        "displayName": "Raised Ink (dark)",
+        "canonical": "#10123a",
+        "tonalRamp": [
+          "#050511",
+          "#08091d",
+          "#0b0d29",
+          "#0e1034",
+          "#343658",
+          "#707189",
+          "#abacba",
+          "#e2e3e7"
+        ]
+      },
+      "dark-text-muted": {
+        "role": "neutral",
+        "displayName": "Muted Lavender (dark)",
+        "canonical": "#8a93bb",
+        "tonalRamp": [
+          "#292c38",
+          "#454a5e",
+          "#616783",
+          "#7c84a8",
+          "#9ca3c5",
+          "#b9bed6",
+          "#d6d9e7",
+          "#f1f2f7"
+        ]
+      },
+      "dark-purple-text": {
+        "role": "primary",
+        "displayName": "Purple as text (dark)",
+        "canonical": "#a780ff",
+        "tonalRamp": [
+          "#32264d",
+          "#544080",
+          "#755ab2",
+          "#9673e6",
+          "#b493ff",
+          "#cab3ff",
+          "#e0d3ff",
+          "#f4f0ff"
+        ]
+      },
+      "light-bg": {
+        "role": "neutral",
+        "displayName": "Cool Mist Ground (light)",
+        "canonical": "#f3f5fd",
+        "tonalRamp": [
+          "#494a4c",
+          "#7a7a7e",
+          "#aaacb1",
+          "#dbdce4",
+          "#f5f6fd",
+          "#f8f9fe",
+          "#fbfcfe",
+          "#fefeff"
+        ]
+      },
+      "light-text-body": {
+        "role": "neutral",
+        "displayName": "Ink Body (light)",
+        "canonical": "#2c3358",
+        "tonalRamp": [
+          "#0d0f1a",
+          "#161a2c",
+          "#1f243e",
+          "#282e4f",
+          "#4c5271",
+          "#80859b",
+          "#b5b8c5",
+          "#e6e7eb"
+        ]
+      },
+      "light-accent-text": {
+        "role": "primary",
+        "displayName": "Deep Tomato text (light)",
+        "canonical": "#c33c3a",
+        "tonalRamp": [
+          "#3b1211",
+          "#621e1d",
+          "#882a29",
+          "#b03634",
+          "#cc5958",
+          "#db8a89",
+          "#eabbba",
+          "#f8e8e7"
+        ]
+      },
+      "light-purple-text": {
+        "role": "primary",
+        "displayName": "Deep Purple text (light)",
+        "canonical": "#5a17e6",
+        "tonalRamp": [
+          "#1b0745",
+          "#2d0c73",
+          "#3f10a1",
+          "#5115cf",
+          "#733aea",
+          "#9c74f0",
+          "#c5aef6",
+          "#ebe3fc"
+        ]
+      },
+      "dark-success": {
+        "role": "status",
+        "displayName": "Success (dark)",
+        "canonical": "#4fd1a5",
+        "tonalRamp": [
+          "#183f32",
+          "#286852",
+          "#379273",
+          "#47bc94",
+          "#69d8b2",
+          "#95e3c9",
+          "#c1efe0",
+          "#eaf9f4"
+        ]
+      },
+      "dark-danger": {
+        "role": "status",
+        "displayName": "Danger (dark)",
+        "canonical": "#ff6b86",
+        "tonalRamp": [
+          "#4d2028",
+          "#803643",
+          "#b24b5e",
+          "#e66079",
+          "#ff8198",
+          "#ffa6b6",
+          "#ffcbd5",
+          "#ffedf0"
+        ]
+      },
+      "light-success": {
+        "role": "status",
+        "displayName": "Success (light)",
+        "canonical": "#0f8a62",
+        "tonalRamp": [
+          "#05291d",
+          "#084531",
+          "#0a6145",
+          "#0e7c58",
+          "#339c7a",
+          "#6fb9a1",
+          "#abd6c8",
+          "#e2f1ec"
+        ]
+      },
+      "light-warning": {
+        "role": "status",
+        "displayName": "Warning (light)",
+        "canonical": "#b35a14",
+        "tonalRamp": [
+          "#361b06",
+          "#5a2d0a",
+          "#7d3f0e",
+          "#a15112",
+          "#be7337",
+          "#d19c72",
+          "#e4c5ad",
+          "#f6ebe3"
+        ]
+      },
+      "light-danger": {
+        "role": "status",
+        "displayName": "Danger (light)",
+        "canonical": "#c42550",
+        "tonalRamp": [
+          "#3b0b18",
+          "#621228",
+          "#891a38",
+          "#b02148",
+          "#cd466a",
+          "#dc7c96",
+          "#eab3c2",
+          "#f8e5ea"
+        ]
+      },
+      "brand-gradient": {
+        "role": "secondary",
+        "displayName": "Brand Gradient",
+        "canonical": "linear-gradient(153deg, #732cff 35%, #f46d6b)",
+        "note": "Token --brand-gradient; presence while speaking and the one primary button only."
+      }
+    },
+    "themes": {
+      "default": "dark",
+      "selection": "`?theme=dark|light` sets data-theme on :root; otherwise prefers-color-scheme; dark is the fallback",
+      "dark": {
+        "bg": "#000220",
+        "bg-glow": "rgb(115 44 255 / 0.16)",
+        "surface": "#080a29",
+        "surface-raised": "#10123a",
+        "surface-sunken": "#04061f",
+        "field": "rgb(255 255 255 / 0.05)",
+        "field-hover": "rgb(255 255 255 / 0.08)",
+        "border": "rgb(133 133 158 / 0.3)",
+        "border-strong": "rgb(133 133 158 / 0.62)",
+        "text": "#ffffff",
+        "text-body": "#aeb9e1",
+        "text-muted": "#8a93bb",
+        "accent": "#f46d6b",
+        "accent-text": "#f46d6b",
+        "accent-soft": "rgb(244 109 107 / 0.16)",
+        "accent-line": "rgb(244 109 107 / 0.7)",
+        "on-accent": "#ffffff",
+        "purple-text": "#a780ff",
+        "purple-soft": "rgb(115 44 255 / 0.18)",
+        "success": "#4fd1a5",
+        "warning": "#fbad7c",
+        "danger": "#ff6b86",
+        "focus": "#8fb4ff",
+        "scrim": "rgb(0 2 32 / 0.72)",
+        "sheet": "rgb(4 6 31 / 0.94)",
+        "selection": "rgb(244 109 107 / 0.35)"
+      },
+      "light": {
+        "bg": "#f3f5fd",
+        "bg-glow": "rgb(115 44 255 / 0.08)",
+        "surface": "#ffffff",
+        "surface-raised": "#ffffff",
+        "surface-sunken": "#e9edfb",
+        "field": "#f3f5fd",
+        "field-hover": "#e9edfb",
+        "border": "rgb(83 94 130 / 0.2)",
+        "border-strong": "rgb(83 94 130 / 0.42)",
+        "text": "#000220",
+        "text-body": "#2c3358",
+        "text-muted": "#535e82",
+        "accent": "#f46d6b",
+        "accent-text": "#c33c3a",
+        "accent-soft": "rgb(244 109 107 / 0.14)",
+        "accent-line": "rgb(195 60 58 / 0.6)",
+        "on-accent": "#ffffff",
+        "purple-text": "#5a17e6",
+        "purple-soft": "rgb(115 44 255 / 0.1)",
+        "success": "#0f8a62",
+        "warning": "#b35a14",
+        "danger": "#c42550",
+        "focus": "#3b5bdb",
+        "scrim": "rgb(0 2 32 / 0.36)",
+        "sheet": "rgb(243 245 253 / 0.96)",
+        "selection": "rgb(244 109 107 / 0.25)"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles (h1), sign-in heading. Inter Tight only from 20 px."
+      },
+      "state": {
+        "displayName": "State word",
+        "purpose": "The single state word under Talk's presence."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section titles (h2), log title; sheet titles at 24 px."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "h3/h4, personality name, menu labels, empty-state titles, ledes. DM Sans."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text, 15 px / 1.6."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Every control: buttons, nav, segmented, field labels, notices."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Chips, connection text, subtitles, log speaker names."
+      },
+      "measure": {
+        "displayName": "Measure",
+        "purpose": "Chivo Mono with tabular numerals, for measurements only."
+      }
+    },
+    "fontSizeScale": {
+      "xs": "0.75rem",
+      "sm": "0.8438rem",
+      "base": "0.9375rem",
+      "md": "1.0625rem",
+      "lg": "1.25rem",
+      "xl": "1.5rem",
+      "2xl": "1.875rem",
+      "3xl": "2.5rem"
+    },
+    "shadows": [
+      {
+        "name": "shadow-raised",
+        "value": "0 12px 32px -12px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.4)",
+        "light": "0 12px 32px -14px rgb(0 2 32 / 0.18), 0 2px 6px -2px rgb(0 2 32 / 0.08)",
+        "purpose": "Toasts and the presence core."
+      },
+      {
+        "name": "shadow-overlay",
+        "value": "0 24px 64px -16px rgb(0 0 0 / 0.75)",
+        "light": "0 24px 64px -16px rgb(0 2 32 / 0.3)",
+        "purpose": "Sheets and dialogs."
+      },
+      {
+        "name": "primary-glow",
+        "value": "0 8px 24px -10px rgb(115 44 255 / 0.65)",
+        "hover": "0 10px 28px -10px rgb(244 109 107 / 0.65)",
+        "purpose": "Primary button only."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 3px color-mix(in srgb, var(--focus) 28%, transparent)",
+        "purpose": "Inputs on focus."
+      },
+      {
+        "name": "header-glass",
+        "value": "backdrop-filter: blur(18px) saturate(1.2) over bg at 72%",
+        "purpose": "Sticky header; menu sheet backdrop uses blur(20px), sheet scrim blur(6px)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Every state change and entrance."
+      },
+      {
+        "name": "ease-in-out",
+        "value": "cubic-bezier(0.65, 0, 0.35, 1)",
+        "purpose": "Exits, pulses, breathing, Vision track moves."
+      },
+      {
+        "name": "duration-fast",
+        "value": "140ms",
+        "purpose": "Press scale, presence ring response to voice level."
+      },
+      {
+        "name": "duration",
+        "value": "200ms",
+        "purpose": "Hover, focus, toggles, centered sheet entrance."
+      },
+      {
+        "name": "duration-slow",
+        "value": "400ms",
+        "purpose": "Page entrance (6 px rise), bottom sheet, toasts, log rows, presence state colors."
+      },
+      {
+        "name": "exit",
+        "value": "160-200ms ease-in-out",
+        "purpose": "Sheets and toasts leaving."
+      },
+      {
+        "name": "menu-stagger",
+        "value": "420ms ease-out, 40ms per item, 14px rise",
+        "purpose": "Menu sheet rows."
+      },
+      {
+        "name": "ambient",
+        "value": "breathe 6s; orbit 1.6s linear; pulse 1.4-1.8s",
+        "purpose": "Talk's presence only (ready, thinking, connecting) and warning status dots."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "durations 0ms; animations off; presence shows state by color and opacity only",
+        "purpose": "prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "conn-text",
+        "value": "560px"
+      },
+      {
+        "name": "sheet-centered",
+        "value": "640px"
+      },
+      {
+        "name": "nav-pill",
+        "value": "992px"
+      },
+      {
+        "name": "nav-words",
+        "value": "1200px"
+      }
+    ],
+    "layout": {
+      "contentWidth": "68rem",
+      "talkWidth": "80rem",
+      "headerWidth": "80rem",
+      "headerHeight": "64px",
+      "touch": "44px",
+      "spacingUnit": "4px"
+    },
+    "icons": {
+      "grid": 24,
+      "stroke": 1.6,
+      "caps": "round",
+      "color": "currentColor",
+      "source": "core/icons.js, Lucide shapes (ISC)"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The brand gradient pill; at most one per screen.",
+      "html": "<button class=\"ds-btn ds-btn-primary\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6 9 17l-5-5\"/></svg>Save changes</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--text, #fff); font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif; font-weight: 500; font-size: 0.9375rem; line-height: 1; cursor: pointer; transition: background-color 200ms cubic-bezier(0.16,1,0.3,1), border-color 200ms cubic-bezier(0.16,1,0.3,1), color 200ms cubic-bezier(0.16,1,0.3,1), box-shadow 200ms cubic-bezier(0.16,1,0.3,1), transform 140ms cubic-bezier(0.16,1,0.3,1); } .ds-btn:active { transform: scale(0.98); } .ds-btn:focus-visible { outline: 2px solid var(--focus, #8fb4ff); outline-offset: 2px; } .ds-btn-primary { background: linear-gradient(153deg, #732cff 35%, #f46d6b); background-size: 140% 140%; background-position: 0% 0%; color: #fff; box-shadow: 0 8px 24px -10px rgb(115 44 255 / 0.65); } .ds-btn-primary:hover { background-position: 100% 100%; box-shadow: 0 10px 28px -10px rgb(244 109 107 / 0.65); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined pill for every other action.",
+      "html": "<button class=\"ds-btn2\">Test connection</button>",
+      "css": ".ds-btn2 { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border: 1px solid var(--border-strong, rgb(133 133 158 / 0.62)); border-radius: 999px; background: none; color: var(--text, #fff); font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif; font-weight: 500; font-size: 0.9375rem; line-height: 1; cursor: pointer; transition: border-color 200ms cubic-bezier(0.16,1,0.3,1), background-color 200ms cubic-bezier(0.16,1,0.3,1), transform 140ms cubic-bezier(0.16,1,0.3,1); } .ds-btn2:hover { border-color: var(--text, #fff); background: var(--field, rgb(255 255 255 / 0.05)); } .ds-btn2:active { transform: scale(0.98); } .ds-btn2:focus-visible { outline: 2px solid var(--focus, #8fb4ff); outline-offset: 2px; }"
+    },
+    {
+      "name": "Icon Button",
+      "kind": "button",
+      "refersTo": "icon-button",
+      "description": "44 px ring; tomato on hover and when pressed or expanded.",
+      "html": "<button class=\"ds-icon-btn\" aria-label=\"Menu\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg></button>",
+      "css": ".ds-icon-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--border, rgb(133 133 158 / 0.3)); border-radius: 50%; background: transparent; color: var(--text, #fff); cursor: pointer; transition: border-color 200ms cubic-bezier(0.16,1,0.3,1), background-color 200ms cubic-bezier(0.16,1,0.3,1), color 200ms cubic-bezier(0.16,1,0.3,1); } .ds-icon-btn:hover, .ds-icon-btn[aria-pressed=true] { border-color: var(--accent-line, rgb(244 109 107 / 0.7)); background: var(--accent-soft, rgb(244 109 107 / 0.16)); color: var(--accent-text, #f46d6b); } .ds-icon-btn:focus-visible { outline: 2px solid var(--focus, #8fb4ff); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Pill field with label above; focus blue with a soft halo.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Services address</span><input class=\"ds-input\" placeholder=\"https://\"></label>",
+      "css": ".ds-field { display: grid; gap: 8px; } .ds-field-label { color: var(--text, #fff); font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif; font-size: 0.8438rem; font-weight: 500; } .ds-input { width: 100%; min-height: 44px; padding: 0 16px; border: 1px solid var(--border, rgb(133 133 158 / 0.3)); border-radius: 999px; background: var(--field, rgb(255 255 255 / 0.05)); color: var(--text, #fff); font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif; font-size: 16px; caret-color: #f46d6b; transition: border-color 200ms cubic-bezier(0.16,1,0.3,1), box-shadow 200ms cubic-bezier(0.16,1,0.3,1), background-color 200ms cubic-bezier(0.16,1,0.3,1); } .ds-input:hover { border-color: var(--border-strong, rgb(133 133 158 / 0.62)); background: var(--field-hover, rgb(255 255 255 / 0.08)); } .ds-input:focus { outline: none; border-color: var(--focus, #8fb4ff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus, #8fb4ff) 28%, transparent); }"
+    },
+    {
+      "name": "Switch Row",
+      "kind": "custom",
+      "refersTo": "switch-on",
+      "description": "The whole row toggles; on is solid purple.",
+      "html": "<label class=\"ds-toggle\"><span class=\"ds-toggle-text\"><span class=\"ds-toggle-title\">Start with the robot</span><span class=\"ds-toggle-desc\">Opens when Reachy Mini wakes up.</span></span><button class=\"ds-switch\" role=\"switch\" aria-checked=\"true\"><span class=\"ds-thumb\"></span></button></label>",
+      "css": ".ds-toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif; cursor: pointer; } .ds-toggle-text { display: grid; gap: 2px; } .ds-toggle-title { color: var(--text, #fff); font-weight: 500; font-size: 0.9375rem; } .ds-toggle-desc { color: var(--text-muted, #8a93bb); font-size: 0.8438rem; } .ds-switch { position: relative; flex: none; width: 48px; height: 28px; padding: 0; border: 1px solid var(--border-strong, rgb(133 133 158 / 0.62)); border-radius: 999px; background: var(--field-hover, rgb(255 255 255 / 0.08)); cursor: pointer; transition: background-color 200ms cubic-bezier(0.16,1,0.3,1); } .ds-thumb { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-muted, #8a93bb); transition: translate 200ms cubic-bezier(0.16,1,0.3,1); } .ds-switch[aria-checked=true] { border-color: transparent; background: #732cff; } .ds-switch[aria-checked=true] .ds-thumb { translate: 20px 0; background: #fff; } .ds-switch:focus-visible { outline: 2px solid var(--focus, #8fb4ff); outline-offset: 2px; }"
+    },
+    {
+      "name": "Pill Navigation",
+      "kind": "nav",
+      "refersTo": "nav-link-current",
+      "description": "The one menu from 992 px; tomato pill on the current page.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-link\" aria-current=\"page\" href=\"#\">Talk</a><a class=\"ds-nav-link\" href=\"#\">Personalities</a><a class=\"ds-nav-link\" href=\"#\">Vision</a><a class=\"ds-nav-link\" href=\"#\">Settings</a></nav>",
+      "css": ".ds-nav { display: inline-flex; gap: 2px; padding: 4px; border: 1px solid var(--border, rgb(133 133 158 / 0.3)); border-radius: 999px; background: var(--field, rgb(255 255 255 / 0.05)); } .ds-nav-link { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 999px; color: color-mix(in srgb, var(--text, #fff) 75%, transparent); font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif; font-weight: 500; font-size: 0.8438rem; line-height: 1; text-decoration: none; transition: background-color 200ms cubic-bezier(0.16,1,0.3,1), color 200ms cubic-bezier(0.16,1,0.3,1); } .ds-nav-link:hover { background: var(--field-hover, rgb(255 255 255 / 0.08)); color: var(--text, #fff); } .ds-nav-link[aria-current=page] { background: var(--accent-soft, rgb(244 109 107 / 0.16)); color: var(--text, #fff); box-shadow: inset 0 0 0 1px var(--accent-line, rgb(244 109 107 / 0.7)); } .ds-nav-link:focus-visible { outline: 2px solid var(--focus, #8fb4ff); outline-offset: 2px; }"
+    },
+    {
+      "name": "Chips",
+      "kind": "chip",
+      "refersTo": "chip-accent",
+      "description": "Pill tags: tomato for live, purple for on or perceived.",
+      "html": "<span class=\"ds-chip ds-chip-accent\">Live</span> <span class=\"ds-chip ds-chip-purple\">Sees 2</span> <span class=\"ds-chip\">Idle</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--border, rgb(133 133 158 / 0.3)); border-radius: 999px; color: var(--text-body, #aeb9e1); font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif; font-size: 0.75rem; font-weight: 500; line-height: 1.3; } .ds-chip-accent { border-color: var(--accent-line, rgb(244 109 107 / 0.7)); background: var(--accent-soft, rgb(244 109 107 / 0.16)); color: var(--accent-text, #f46d6b); } .ds-chip-purple { border-color: rgb(115 44 255 / 0.55); background: var(--purple-soft, rgb(115 44 255 / 0.18)); color: var(--purple-text, #a780ff); }"
+    },
+    {
+      "name": "Section Card",
+      "kind": "card",
+      "refersTo": "section",
+      "description": "deeplit.ai's card: 20 px radius, hairline border, no shadow.",
+      "html": "<section class=\"ds-card\"><h2 class=\"ds-card-title\">Connection</h2><p class=\"ds-card-desc\">How the robot reaches its speech services.</p></section>",
+      "css": ".ds-card { padding: 24px; border: 1px solid var(--border, rgb(133 133 158 / 0.3)); border-radius: 20px; background: var(--surface, #080a29); } .ds-card-title { margin: 0 0 4px; color: var(--text, #fff); font-family: 'Inter Tight', ui-sans-serif, system-ui, sans-serif; font-weight: 500; font-size: 1.25rem; line-height: 1.2; letter-spacing: -0.012em; } .ds-card-desc { margin: 0; color: var(--text-muted, #8a93bb); font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif; font-size: 0.8438rem; line-height: 1.55; }"
+    },
+    {
+      "name": "Presence",
+      "kind": "custom",
+      "refersTo": "presence",
+      "description": "Talk's instrument: rings, halo and core; shown in the speaking state.",
+      "html": "<div class=\"ds-presence\"><span class=\"ds-halo\"></span><span class=\"ds-ring ds-r1\"></span><span class=\"ds-ring ds-r2\"></span><span class=\"ds-ring ds-r3\"></span><button class=\"ds-core\" aria-label=\"Mute\"><svg width=\"28\" height=\"28\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"><path d=\"M12 2.5a3 3 0 0 0-3 3v6.5a3 3 0 0 0 6 0V5.5a3 3 0 0 0-3-3Z\"/><path d=\"M19 10.5v1.5a7 7 0 0 1-14 0v-1.5M12 19v3\"/></svg></button></div>",
+      "css": ".ds-presence { position: relative; width: 220px; aspect-ratio: 1; margin: 40px; } .ds-halo { position: absolute; inset: -22%; border-radius: 50%; background: radial-gradient(closest-side, rgb(244 109 107 / 0.3), rgb(115 44 255 / 0.16) 50%, transparent 72%); } .ds-ring { position: absolute; border: 1.5px solid; border-radius: 50%; animation: ds-breathe 6s cubic-bezier(0.65,0,0.35,1) infinite; } .ds-r1 { inset: 15%; border-color: #f46d6b; opacity: 0.95; } .ds-r2 { inset: 7%; border-color: color-mix(in srgb, #f46d6b 50%, #732cff); opacity: 0.6; animation-delay: -2s; } .ds-r3 { inset: 0; border-color: #732cff; opacity: 0.4; animation-delay: -4s; } .ds-core { position: absolute; inset: 24%; display: grid; place-items: center; border: 0; border-radius: 50%; background: linear-gradient(153deg, #732cff 35%, #f46d6b); color: #fff; cursor: pointer; transition: scale 140ms cubic-bezier(0.16,1,0.3,1); } .ds-core:active { scale: 0.97; } .ds-core:focus-visible { outline: 2px solid var(--focus, #8fb4ff); outline-offset: 6px; } @keyframes ds-breathe { 50% { scale: 1.035; } } @media (prefers-reduced-motion: reduce) { .ds-ring { animation: none; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Living Instrument in a Quiet Control Room",
+    "overview": "**Creative North Star: \"The Living Instrument in a Quiet Control Room\"**\n\ndeeplit® Robotics' app is deeplit.ai's own design system carried onto the robot: a midnight field, ink panels drawn with hairline borders, white Inter Tight headings over lavender DM Sans body copy, pill controls and 20 px cards. Talk is the one place that moves on its own: a presence of concentric rings, a halo and an orbit that breathe at rest and respond to the real voice level of the person and the robot. Every other page is a calm, exact control room in the same vocabulary, built from one set of components and reached from one menu.\n\nTwo accents carry all meaning. Tomato marks where you are and what is live. Purple marks what is switched on and what the robot itself perceives. The purple-to-tomato brand gradient joins them and is spent on two things only: the presence while the robot speaks, and the one primary action on a screen. The dark theme is deeplit.ai's own. The light theme is this app's addition: a cool mist ground with ink text and the same two accents, deepened where they sit on white so they stay legible.\n\nDensity is product-calm: a fixed rem scale (ratio about 1.17), a 4 px spacing unit, 44 px touch targets, content no wider than 68rem. Motion is short and functional (140 to 200 ms, one ease-out curve), and all of it turns off under reduced motion.",
+    "keyCharacteristics": [
+      "deeplit.ai's palette, fonts, radii and pill controls, pinned by the owner; dark is the default, light follows the device or `?theme=`.",
+      "Tomato for current and live, purple for on and for the robot's perception, the gradient for presence and the one primary action.",
+      "Three faces with fixed jobs: Inter Tight for display at 20 px and up, DM Sans for body and every control, Chivo Mono for measurements.",
+      "Flat hairline cards; shadows only on things that float (sheets, toasts, the presence core, the primary button's glow).",
+      "One menu everywhere: a menu button and full-screen sheet below 992 px, a pill navigation from 992 px.",
+      "One continuous ambient motion, on Talk only."
+    ],
+    "rules": [
+      {
+        "name": "The Two Accents Rule",
+        "body": "Tomato means \"here\" or \"live right now\"; purple means \"on\" or \"the robot sees this\". A switch that is on is purple, never tomato; the page you are on is tomato, never purple.",
+        "section": "colors"
+      },
+      {
+        "name": "The Spent Gradient Rule",
+        "body": "The brand gradient appears on the presence while the robot speaks and on at most one primary button per screen. Never on text, borders, cards or backgrounds.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Layer Rule",
+        "body": "Components use `--bg`, `--surface`, `--text`, `--accent-text`, `--purple-text` and their kin, never a palette value or a literal, so both themes hold.",
+        "section": "colors"
+      },
+      {
+        "name": "The Twenty Pixel Rule",
+        "body": "Inter Tight appears only at 20 px and up. Below that, headings and every control are DM Sans, where Inter Tight's tight spacing runs words together.",
+        "section": "typography"
+      },
+      {
+        "name": "The Controls Speak DM Sans Rule",
+        "body": "Buttons, inputs, nav, segmented options, chips and toggles are DM Sans 500, never the display face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Measurement Rule",
+        "body": "Chivo Mono is for measured values only, always with tabular numerals and zero tracking. It is not a style for labels or decoration.",
+        "section": "typography"
+      },
+      {
+        "name": "The Floating-Only Rule",
+        "body": "A shadow means the thing is above the page: a sheet, a toast, the presence core. Cards never carry one.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take every color, size, radius and duration from `tokens.css` and check both themes.",
+      "**Do** use tomato for the current page, the selected option and what is live; purple for switches that are on and for what the robot perceives.",
+      "**Do** keep the brand gradient to the speaking presence and one primary button per screen.",
+      "**Do** set Inter Tight only at 20 px and up; DM Sans for body and every control; Chivo Mono with tabular numerals for measurements.",
+      "**Do** time state changes at 140 to 200 ms on `--ease-out` (`cubic-bezier(0.16, 1, 0.3, 1)`), entrances at 400 ms, and keep the only continuous ambient motion on Talk.",
+      "**Do** keep 44 px touch targets and visible focus outlines (2 px focus blue, 2 px offset).",
+      "**Do** give every empty state a next action and every failed call a notice in its own part, leaving the rest of the page working."
+    ],
+    "donts": [
+      "**Don't** add a second menu, a second button style or a new container; use the shared components.",
+      "**Don't** put the gradient on text, borders or cards, or use more than one primary button on a screen.",
+      "**Don't** set Inter Tight below 20 px or use it on controls.",
+      "**Don't** use Chivo Mono for labels, names or decoration.",
+      "**Don't** put shadows on cards, nest cards, or use side-stripe borders.",
+      "**Don't** add eyebrow labels above headings or decorative motion; nothing moves on its own outside Talk.",
+      "**Don't** use a modal where an inline control works."
+    ]
+  }
+}

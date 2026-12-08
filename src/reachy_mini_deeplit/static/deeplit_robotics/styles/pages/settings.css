@@ -1,0 +1,163 @@
+/* Settings: one column of sections; on wide screens a sticky index beside them. */
+
+@layer pages {
+  .settings {
+    display: grid;
+    gap: var(--space-8);
+  }
+
+  .settings__sections {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+  .settings__sections > .section + .section {
+    margin-top: 0;
+  }
+  .settings__sections > .section {
+    scroll-margin-top: calc(var(--header-height) + var(--space-6));
+  }
+  .settings__slot:empty {
+    display: none;
+  }
+
+  /* Index: hidden on a phone, where the page is one plain column. */
+  .settings__index {
+    display: none;
+  }
+  .settings__index-list {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .settings__index-link {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: var(--touch);
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--text-muted);
+    font: 500 var(--text-sm) / 1.25 var(--font-body);
+    text-align: left;
+    transition:
+      background-color var(--duration) var(--ease-out),
+      color var(--duration) var(--ease-out);
+  }
+  .settings__index-link:hover {
+    background: var(--field);
+    color: var(--text);
+  }
+  .settings__index-link[aria-current] {
+    background: var(--accent-soft);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--accent-line);
+  }
+
+  @media (min-width: 992px) {
+    .settings {
+      grid-template-columns: 12.5rem minmax(0, 1fr);
+      gap: var(--space-10);
+      align-items: start;
+    }
+    .settings__index {
+      display: block;
+      position: sticky;
+      top: calc(var(--header-height) + var(--space-6));
+    }
+  }
+
+  /* A head with a chip: on a narrow card the chip goes under the description instead of squeezing it. */
+  .settings__section > .section__head {
+    flex-wrap: wrap;
+  }
+  .settings__section > .section__head > .section__titles {
+    flex: 1 1 16rem;
+  }
+
+  /* Inside a section */
+  .settings__body {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  .settings__form {
+    display: grid;
+    gap: var(--space-4);
+    max-width: 36rem;
+  }
+  .settings__pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8.5rem;
+    gap: var(--space-3);
+  }
+  .settings__pair[hidden] {
+    display: none;
+  }
+  .settings__rule {
+    height: 1px;
+    background: var(--border);
+  }
+  .settings__switches > .toggle-row + .toggle-row {
+    border-top: 1px solid var(--border);
+  }
+  .settings__switches > .toggle-row:first-child {
+    padding-top: 0;
+  }
+  .settings__state {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .settings__badge {
+    display: flex;
+  }
+  .settings__note {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+  .settings__note a {
+    font-weight: 400;
+    overflow-wrap: anywhere;
+  }
+  .settings__theme {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-4);
+  }
+  .settings__reader {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+  }
+  .settings__reader a {
+    font-size: var(--text-sm);
+  }
+
+  /* The quiet link to the Vision page: a row, edge to edge with the section's hairline above it. */
+  .settings__link {
+    margin-top: calc(var(--space-2) * -1);
+    border-top: 1px solid var(--border);
+  }
+  .settings__link .row__target {
+    min-height: 56px;
+  }
+  .settings__link .row__icon {
+    width: 36px;
+    height: 36px;
+    background: var(--field);
+    color: var(--text-body);
+  }
+
+  @media (max-width: 479px) {
+    .settings__pair {
+      grid-template-columns: minmax(0, 1fr) 6.5rem;
+    }
+  }
+}

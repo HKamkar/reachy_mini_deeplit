@@ -645,7 +645,7 @@ class LocalStream:
         settings_app = self._settings_app
 
         static_dir = Path(__file__).parent / "static"
-        index_file = static_dir / "index.html"
+        index_file = static_dir / "deeplit_robotics" / "index.html"  # Deeplit Robotics: its own app
         logger.info("Serving settings UI from %s", static_dir)
 
         # Framework pre-registers GET / and /static; strip them so our routes aren't shadowed.

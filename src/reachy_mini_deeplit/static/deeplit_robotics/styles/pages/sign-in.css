@@ -1,0 +1,160 @@
+/* Sign in: the presence rings on one side, one calm form on the other; one column on a phone. */
+
+@layer pages {
+  .sign-in {
+    display: grid;
+    min-height: 100dvh;
+  }
+
+  .sign-in__stage {
+    display: none;
+  }
+
+  .sign-in__panel {
+    display: grid;
+    align-content: center;
+    gap: var(--space-5);
+    width: 100%;
+    max-width: 26rem;
+    margin: 0 auto;
+    padding: calc(var(--space-12) + env(safe-area-inset-top)) var(--space-5) calc(var(--space-12) + env(safe-area-inset-bottom));
+  }
+
+  .sign-in__brand {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+  .sign-in__logo {
+    width: 92px;
+    height: 35px;
+    background: var(--logo) left center / contain no-repeat;
+  }
+  .sign-in__product {
+    padding-left: var(--space-3);
+    border-left: 1px solid var(--border-strong);
+    color: var(--text);
+    font: 500 var(--text-lg) / 1.1 var(--font-display);
+  }
+
+  .sign-in__panel h1 {
+    font-size: var(--text-2xl);
+  }
+  .sign-in__lede {
+    margin-top: calc(var(--space-3) * -1);
+    color: var(--text-body);
+  }
+
+  .sign-in__form {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .sign-in__form .btn {
+    width: 100%;
+  }
+  .sign-in__code {
+    height: 56px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xl);
+    letter-spacing: 0.5em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .sign-in__code::placeholder {
+    color: color-mix(in srgb, var(--text-muted) 55%, transparent);
+  }
+
+  .sign-in__divider {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+  .sign-in__divider::before,
+  .sign-in__divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+  .sign-in__panel > .btn {
+    width: 100%;
+  }
+
+  .sign-in__help {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+  .sign-in__help .icon {
+    margin-top: 3px;
+  }
+
+  /* The stage: the Talk page's presence, at rest. */
+  .sign-in__rings {
+    position: relative;
+    width: min(34rem, 70%);
+    aspect-ratio: 1;
+  }
+  .sign-in__ring {
+    position: absolute;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 50%;
+    animation: sign-in-breathe 6s var(--ease-in-out) infinite;
+  }
+  .sign-in__ring--1 {
+    inset: 22%;
+    border-color: var(--tomato);
+    opacity: 0.55;
+  }
+  .sign-in__ring--2 {
+    inset: 11%;
+    border-color: color-mix(in srgb, var(--tomato) 50%, var(--purple));
+    opacity: 0.35;
+    animation-delay: -2s;
+  }
+  .sign-in__ring--3 {
+    inset: 0;
+    border-color: var(--purple);
+    opacity: 0.22;
+    animation-delay: -4s;
+  }
+  @keyframes sign-in-breathe {
+    50% {
+      scale: 1.03;
+    }
+  }
+  .sign-in__core {
+    position: absolute;
+    inset: 33%;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 30%, var(--surface-raised), var(--surface) 70%);
+    box-shadow: var(--shadow-raised);
+  }
+  .sign-in__robot {
+    color: var(--text-muted);
+    font: 500 var(--text-md) / 1 var(--font-body);
+  }
+
+  @media (min-width: 992px) {
+    .sign-in {
+      grid-template-columns: minmax(0, 1.1fr) minmax(28rem, 1fr);
+    }
+    .sign-in__stage {
+      display: grid;
+      place-items: center;
+      align-content: center;
+      gap: var(--space-8);
+      border-right: 1px solid var(--border);
+      background: radial-gradient(40rem 40rem at 50% 45%, var(--bg-glow), transparent 70%);
+    }
+  }
+}

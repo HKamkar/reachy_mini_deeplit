@@ -1,0 +1,77 @@
+/* Accessory: what is on the reader, and the form that writes to it. */
+
+@layer pages {
+  .accessory[aria-busy] {
+    cursor: progress;
+  }
+
+  .accessory__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    margin-top: calc(var(--space-2) * -1);
+  }
+  .accessory__port {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .accessory__reader {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  .accessory__reader .row__target {
+    min-height: 72px;
+  }
+  .accessory__reader .row__title {
+    font: 500 var(--text-lg) / 1.25 var(--font-display);
+    overflow-wrap: break-word;
+  }
+  @media (max-width: 479px) {
+    .accessory__reader .row__title {
+      font-size: var(--text-md);
+    }
+  }
+  .accessory__tile {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-small);
+    background: var(--purple-soft);
+    color: var(--purple-text);
+  }
+  .accessory__tile--unknown {
+    background: var(--warning-soft);
+    color: var(--warning);
+  }
+
+  .accessory__text {
+    color: var(--text-body);
+    max-width: 60ch;
+  }
+
+  .accessory__steps {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding-left: var(--space-5);
+    color: var(--text-body);
+  }
+  .accessory__steps strong {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .accessory__steps li::marker {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+
+  .accessory__store {
+    overflow-wrap: anywhere;
+  }
+}

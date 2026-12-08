@@ -53,8 +53,6 @@ export function createConversationPanel({ toggle, signal }) {
   const renderers = {
     "conversation.transcript": onTranscript,
     "conversation.latency": onLatency,
-    // Forgotten, or another personality took over: its own conversation follows.
-    "conversation.cleared": onCleared,
   };
   const unsubscribers = Object.entries(renderers).map(([method, render]) =>
     subscribe(method, (params) => (pending ? pending.push([render, params]) : apply(render, params)))
@@ -98,27 +96,18 @@ export function createConversationPanel({ toggle, signal }) {
     else if (atBottom) list.scrollTop = list.scrollHeight;
   }
 
-  function onCleared() {
-    partialRow = null;
-    list.replaceChildren();
-  }
-
-  function onTranscript({ role, text, final, speaker, speaker_reason: reason }) {
+  function onTranscript({ role, text, final }) {
     if (!text || (role !== "user" && role !== "assistant")) return;
-    const label =
-      speaker || reason
-        ? h("span", { class: ["talk-log__speaker", !speaker && "talk-log__speaker--unknown"] }, speaker || `? ${reason}`)
-        : "";
     keepScrolledDown(() => {
       if (role === "user" && partialRow) {
-        partialRow.replaceChildren(label, text);
+        partialRow.textContent = text;
         partialRow.classList.toggle("is-partial", !final);
         if (final) partialRow = null;
         return;
       }
       // A user partial still open when the robot answers never got a final transcript.
       if (role === "assistant") partialRow = null;
-      const row = h("li", { class: ["talk-log__row", `talk-log__row--${role}`, !final && "is-partial"] }, label, text);
+      const row = h("li", { class: ["talk-log__row", `talk-log__row--${role}`, !final && "is-partial"] }, text);
       if (role === "user" && !final) partialRow = row;
       list.append(row);
     });

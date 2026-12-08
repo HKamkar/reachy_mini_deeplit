@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#000220" />
+    <title>Reachy Mini · deeplit® Robotics</title>
+    <meta name="description" content="deeplit® Robotics' app for the Reachy Mini robot." />
+    <link rel="icon" href="/static/deeplit_robotics/img/symbol.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/static/deeplit_robotics/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/static/deeplit_robotics/img/icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="deeplit® Robotics" />
+    <link rel="preload" href="/static/deeplit_robotics/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/static/deeplit_robotics/fonts/inter-tight-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/static/deeplit_robotics/styles/tokens.css" />
+    <link rel="stylesheet" href="/static/deeplit_robotics/styles/base.css" />
+    <link rel="stylesheet" href="/static/deeplit_robotics/styles/components.css" />
+    <link rel="stylesheet" href="/static/deeplit_robotics/styles/shell.css" />
+    <!-- The whole module graph at once, so the browser does not discover imports one level at a time. -->
+    <link rel="modulepreload" href="/static/deeplit_robotics/app.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/core/dom.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/core/icons.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/core/rpc.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/core/store.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/core/router.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/core/robot.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/core/theme.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/core/install.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/core/format.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/ui/controls.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/ui/layout.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/ui/overlay.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/ui/shell.js" />
+    <link rel="modulepreload" href="/static/deeplit_robotics/pages/talk.js" />
+    <script>
+      // Before first paint: the theme saved in this browser or asked for by the desktop app, so nothing flashes.
+      (function () {
+        var forced = new URLSearchParams(location.search).get("theme");
+        var saved = null;
+        try { saved = localStorage.getItem("deeplit-robotics.theme"); } catch (e) {}
+        var theme = forced === "dark" || forced === "light" ? forced : saved === "dark" || saved === "light" ? saved : null;
+        if (theme) document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+    <script type="module" src="/static/deeplit_robotics/app.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>This page needs JavaScript to talk to the robot.</noscript>
+  </body>
+</html>

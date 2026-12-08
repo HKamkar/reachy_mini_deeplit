@@ -1,0 +1,226 @@
+/* Personalities: a grid of cards (the one talking now in tomato), the "now talking" strip, the editor sheet. */
+
+@layer pages {
+  .page--personalities > .notice {
+    margin-bottom: var(--space-5);
+  }
+
+  /* The grid */
+  .pgrid {
+    display: grid;
+    gap: var(--space-4);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  }
+  .pgrid__message {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+    padding: var(--space-6);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+  }
+
+  /* A card */
+  .pcard {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: var(--space-4);
+    min-width: 0;
+    padding: var(--space-5) var(--space-5) var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    transition:
+      border-color var(--duration) var(--ease-out),
+      background-color var(--duration) var(--ease-out),
+      box-shadow var(--duration) var(--ease-out);
+  }
+  .pcard:hover {
+    border-color: var(--border-strong);
+  }
+  .pcard.is-current {
+    border-color: var(--accent-line);
+    background:
+      radial-gradient(28rem 12rem at 0% 0%, var(--accent-soft), transparent 70%),
+      var(--surface);
+    box-shadow: 0 0 0 1px var(--accent-line) inset;
+  }
+  .pcard.is-current .avatar {
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 3.5px var(--accent);
+  }
+  .pcard.is-blocked {
+    opacity: 0.55;
+  }
+
+  .pcard__top {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  .pcard__id {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .pcard__name {
+    font-size: var(--text-md);
+    overflow-wrap: anywhere;
+  }
+  .pcard__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .pcard__chips:empty {
+    display: none;
+  }
+  .pcard__line {
+    align-self: start;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    color: var(--text-body);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+  .pcard__line--none {
+    color: var(--text-muted);
+  }
+  .pcard__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-inline: calc(var(--space-2) * -1);
+    padding: var(--space-3) var(--space-2) 0;
+    border-top: 1px solid var(--border);
+  }
+  .pcard__tools {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin-right: calc(var(--space-2) * -1);
+  }
+  .pcard__tools .icon-btn {
+    color: var(--text-muted);
+  }
+  .pcard__tools .icon-btn:hover:not(:disabled) {
+    color: var(--accent-text);
+  }
+  .pcard__tools .pcard__delete:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  /* Loading */
+  .pcard--loading {
+    grid-template-rows: auto auto;
+    padding-bottom: var(--space-6);
+  }
+  .pcard__ghost {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: linear-gradient(90deg, var(--field) 0%, var(--field-hover) 50%, var(--field) 100%) 0 0 / 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+
+  /* After switching: who is talking, and the way to Talk */
+  .applied {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-5);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-2);
+    border: 1px solid var(--accent-line);
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    animation: applied-in var(--duration) var(--ease-out);
+  }
+  .applied__text {
+    flex: 1;
+    min-width: 0;
+    color: var(--text-body);
+    font-size: var(--text-sm);
+    line-height: 1.35;
+  }
+  .applied .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  @media (max-width: 479px) {
+    .applied {
+      flex-wrap: wrap;
+      padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+      border-radius: var(--radius-small);
+    }
+    .applied > .avatar {
+      display: none;
+    }
+    .applied__text {
+      flex-basis: calc(100% - 48px);
+    }
+    .applied > .btn {
+      order: 3;
+    }
+  }
+  @keyframes applied-in {
+    from {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+
+  /* The editor sheet */
+  .editor {
+    display: grid;
+    gap: var(--space-8);
+  }
+  .editor__fields {
+    display: grid;
+    gap: var(--space-5);
+  }
+  .editor__voice:empty {
+    display: none;
+  }
+  .editor .input[readonly] {
+    border-style: dashed;
+    color: var(--text-muted);
+    cursor: default;
+  }
+  .editor .input[readonly]:hover {
+    background: var(--field);
+  }
+  .editor__tools {
+    display: grid;
+    gap: var(--space-5);
+    padding-top: var(--space-6);
+    border-top: 1px solid var(--border);
+  }
+  .editor__tools-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .editor__tools-head h3 {
+    margin-bottom: var(--space-1);
+  }
+  @media (min-width: 768px) {
+    .editor .tool-group__list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .editor .tool-group__list > .toggle-row:nth-child(2) {
+      border-top: 0;
+    }
+  }
+}

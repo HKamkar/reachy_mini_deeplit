@@ -1,0 +1,237 @@
+/*
+ * deeplit® Robotics design tokens: deeplit.ai's design system (dark, the website's own) plus a light theme drawn from
+ * the same palette. Every colour, size and duration the app uses comes from here.
+ */
+
+@layer tokens, base, components, pages;
+
+@font-face {
+  font-family: "Inter Tight";
+  font-style: normal;
+  font-weight: 500 600;
+  font-display: swap;
+  src: url("../fonts/inter-tight-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter Tight";
+  font-style: normal;
+  font-weight: 500 600;
+  font-display: swap;
+  src: url("../fonts/inter-tight-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("../fonts/dm-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("../fonts/dm-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Chivo Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/chivo-mono-400-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@layer tokens {
+  :root {
+    /* deeplit.ai's palette, as named on the website. */
+    --midnight: #000220;
+    --ink: #0e0f2b;
+    --lavender: #aeb9e1;
+    --mist: #e5ebfd;
+    --tomato: #f46d6b;
+    --purple: #732cff;
+    --peach: #fbad7c;
+    --blush: #ffd0cf;
+    --slate: #606283;
+    --steel: #535e82;
+    --line: #85859e;
+
+    /* Type: deeplit.ai's three faces; Chivo Mono only for measurements. */
+    --font-display: "Inter Tight", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-body: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "Chivo Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+    /* A product scale, ratio about 1.17; fixed rem, not fluid. */
+    --text-xs: 0.75rem; /* 12 */
+    --text-sm: 0.8438rem; /* 13.5 */
+    --text-base: 0.9375rem; /* 15 */
+    --text-md: 1.0625rem; /* 17 */
+    --text-lg: 1.25rem; /* 20 */
+    --text-xl: 1.5rem; /* 24 */
+    --text-2xl: 1.875rem; /* 30 */
+    --text-3xl: 2.5rem; /* 40 */
+    --leading-body: 1.6;
+    --leading-tight: 1.2;
+    --tracking-display: -0.012em;
+
+    /* Spacing: a 4 px unit. */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.25rem;
+    --space-6: 1.5rem;
+    --space-8: 2rem;
+    --space-10: 2.5rem;
+    --space-12: 3rem;
+    --space-16: 4rem;
+
+    /* deeplit.ai's radii: card 20, small card 15, pill. */
+    --radius-card: 20px;
+    --radius-small: 15px;
+    --radius-control: 12px;
+    --radius-pill: 999px;
+
+    --header-height: 64px;
+    --content-width: 68rem;
+    --touch: 44px;
+
+    /* Motion: product timing, one easing. */
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --duration-fast: 140ms;
+    --duration: 200ms;
+    --duration-slow: 400ms;
+
+    --brand-gradient: linear-gradient(153deg, var(--purple) 35%, var(--tomato));
+  }
+
+  /* Dark: deeplit.ai's own world. */
+  :root,
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: var(--midnight);
+    --bg-glow: rgb(115 44 255 / 0.16);
+    --surface: #080a29;
+    --surface-raised: #10123a;
+    --surface-sunken: #04061f;
+    --field: rgb(255 255 255 / 0.05);
+    --field-hover: rgb(255 255 255 / 0.08);
+    --border: rgb(133 133 158 / 0.3);
+    --border-strong: rgb(133 133 158 / 0.62);
+    --text: #ffffff;
+    --text-body: var(--lavender);
+    --text-muted: #8a93bb;
+    --accent: var(--tomato);
+    --accent-text: var(--tomato);
+    --accent-soft: rgb(244 109 107 / 0.16);
+    --accent-line: rgb(244 109 107 / 0.7);
+    --on-accent: #ffffff;
+    --purple-text: #a780ff;
+    --purple-soft: rgb(115 44 255 / 0.18);
+    --success: #4fd1a5;
+    --success-soft: rgb(79 209 165 / 0.14);
+    --warning: var(--peach);
+    --warning-soft: rgb(251 173 124 / 0.14);
+    --danger: #ff6b86;
+    --danger-soft: rgb(255 107 134 / 0.14);
+    --focus: #8fb4ff;
+    --scrim: rgb(0 2 32 / 0.72);
+    --sheet: rgb(4 6 31 / 0.94);
+    --shadow-raised: 0 12px 32px -12px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.4);
+    --shadow-overlay: 0 24px 64px -16px rgb(0 0 0 / 0.75);
+    --selection: rgb(244 109 107 / 0.35);
+    --logo: url("/static/deeplit_robotics/img/logo-on-dark.svg");
+  }
+
+  /* Light: deeplit.ai's colours on a cool mist ground (the website has no light theme; this is ours). */
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f3f5fd;
+    --bg-glow: rgb(115 44 255 / 0.08);
+    --surface: #ffffff;
+    --surface-raised: #ffffff;
+    --surface-sunken: #e9edfb;
+    --field: #f3f5fd;
+    --field-hover: #e9edfb;
+    --border: rgb(83 94 130 / 0.2);
+    --border-strong: rgb(83 94 130 / 0.42);
+    --text: var(--midnight);
+    --text-body: #2c3358;
+    --text-muted: var(--steel);
+    --accent: var(--tomato);
+    --accent-text: #c33c3a;
+    --accent-soft: rgb(244 109 107 / 0.14);
+    --accent-line: rgb(195 60 58 / 0.6);
+    --on-accent: #ffffff;
+    --purple-text: #5a17e6;
+    --purple-soft: rgb(115 44 255 / 0.1);
+    --success: #0f8a62;
+    --success-soft: rgb(15 138 98 / 0.1);
+    --warning: #b35a14;
+    --warning-soft: rgb(179 90 20 / 0.1);
+    --danger: #c42550;
+    --danger-soft: rgb(196 37 80 / 0.09);
+    --focus: #3b5bdb;
+    --scrim: rgb(0 2 32 / 0.36);
+    --sheet: rgb(243 245 253 / 0.96);
+    --shadow-raised: 0 12px 32px -14px rgb(0 2 32 / 0.18), 0 2px 6px -2px rgb(0 2 32 / 0.08);
+    --shadow-overlay: 0 24px 64px -16px rgb(0 2 32 / 0.3);
+    --selection: rgb(244 109 107 / 0.25);
+    --logo: url("/static/deeplit_robotics/img/logo-on-light.svg");
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme]) {
+      color-scheme: light;
+      --bg: #f3f5fd;
+      --bg-glow: rgb(115 44 255 / 0.08);
+      --surface: #ffffff;
+      --surface-raised: #ffffff;
+      --surface-sunken: #e9edfb;
+      --field: #f3f5fd;
+      --field-hover: #e9edfb;
+      --border: rgb(83 94 130 / 0.2);
+      --border-strong: rgb(83 94 130 / 0.42);
+      --text: var(--midnight);
+      --text-body: #2c3358;
+      --text-muted: var(--steel);
+      --accent-text: #c33c3a;
+      --accent-soft: rgb(244 109 107 / 0.14);
+      --accent-line: rgb(195 60 58 / 0.6);
+      --purple-text: #5a17e6;
+      --purple-soft: rgb(115 44 255 / 0.1);
+      --success: #0f8a62;
+      --success-soft: rgb(15 138 98 / 0.1);
+      --warning: #b35a14;
+      --warning-soft: rgb(179 90 20 / 0.1);
+      --danger: #c42550;
+      --danger-soft: rgb(196 37 80 / 0.09);
+      --focus: #3b5bdb;
+      --scrim: rgb(0 2 32 / 0.36);
+      --sheet: rgb(243 245 253 / 0.96);
+      --shadow-raised: 0 12px 32px -14px rgb(0 2 32 / 0.18), 0 2px 6px -2px rgb(0 2 32 / 0.08);
+      --shadow-overlay: 0 24px 64px -16px rgb(0 2 32 / 0.3);
+      --selection: rgb(244 109 107 / 0.25);
+      --logo: url("/static/deeplit_robotics/img/logo-on-light.svg");
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --duration-fast: 0ms;
+      --duration: 0ms;
+      --duration-slow: 0ms;
+    }
+  }
+}

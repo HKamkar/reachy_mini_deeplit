@@ -1,15 +1,25 @@
 {
-  "name": "Reachy Mini Deeplit Robotics",
-  "short_name": "Deeplit Robotics",
-  "description": "Talk to Reachy Mini, and change its settings, without the Reachy Mini app.",
+  "id": "/",
+  "name": "deeplit® Robotics",
+  "short_name": "deeplit®",
+  "description": "deeplit® Robotics' app for the Reachy Mini robot: talk to it, and see what it remembers, hears and sees.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0e0f12",
-  "theme_color": "#0e0f12",
+  "background_color": "#000220",
+  "theme_color": "#000220",
+  "categories": ["utilities", "productivity"],
   "icons": [
-    { "src": "/static/deeplit_robotics/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/static/deeplit_robotics/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/static/deeplit_robotics/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/static/deeplit_robotics/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/deeplit_robotics/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/deeplit_robotics/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/static/deeplit_robotics/img/symbol.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Talk", "url": "/#/", "icons": [{ "src": "/static/deeplit_robotics/img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Vision", "url": "/#/vision", "icons": [{ "src": "/static/deeplit_robotics/img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Settings", "url": "/#/settings", "icons": [{ "src": "/static/deeplit_robotics/img/icon-192.png", "sizes": "192x192" }] }
   ]
 }

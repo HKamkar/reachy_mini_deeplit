@@ -142,7 +142,7 @@ function buildConnectionSection({ onSaved } = {}) {
     hfPortInput.disabled = !isLocal;
     hfHostInput.required = isLocal;
     hfPortInput.required = isLocal;
-    hint.textContent = HF_MODE_HINTS[hfModeSelect.value] || hfModeSelect.selectedOptions[0]?.dataset.hint || "";
+    hint.textContent = HF_MODE_HINTS[hfModeSelect.value] || "";
   }
 
   hfModeSelect.addEventListener("change", syncLocalFields);
@@ -185,7 +185,7 @@ function buildConnectionSection({ onSaved } = {}) {
   return {
     element,
     syncFromStatus(payload) {
-      if ([...hfModeSelect.options].some((option) => option.value === payload?.hf_connection_mode)) {
+      if (Object.values(HF_CONNECTION_MODES).includes(payload?.hf_connection_mode)) {
         hfModeSelect.value = payload.hf_connection_mode;
       }
       if (payload?.hf_direct_host) {
@@ -194,7 +194,6 @@ function buildConnectionSection({ onSaved } = {}) {
       if (payload?.hf_direct_port != null) {
         hfPortInput.value = String(payload.hf_direct_port);
       }
-      form.dispatchEvent(new CustomEvent("connection:status", { detail: payload }));
       syncLocalFields();
     },
   };
@@ -610,7 +609,7 @@ function statusRow(label, value, tone) {
 function formatHfMode(mode) {
   if (mode === HF_CONNECTION_MODES.LOCAL) return "Local";
   if (mode === HF_CONNECTION_MODES.DEPLOYED) return "Hosted";
-  return mode || "-";
+  return "-";
 }
 
 function formatHfTarget(payload) {

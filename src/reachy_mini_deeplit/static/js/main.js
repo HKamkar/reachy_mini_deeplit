@@ -14,7 +14,6 @@ import { mountTalkView } from "./views/talk.js";
 import { mountSettingsView } from "./views/settings.js";
 import { mountToolsView } from "./views/tools.js";
 import { mountAccessoryView } from "./views/accessory.js";
-import { deeplitRoboticsRoutes, installDeeplitRobotics } from "../deeplit_robotics/deeplit_robotics.js";
 
 const SETTINGS_RETURN_KEY = "settings-return-route";
 
@@ -64,7 +63,6 @@ function boot() {
       [ROUTES.SETTINGS]: (ctx) => mountSettingsView({ ...ctx, navigate: router.navigate }),
       [ROUTES.TOOLS]: (ctx) => mountToolsView(ctx),
       [ROUTES.ACCESSORY]: (ctx) => mountAccessoryView(ctx),
-      ...deeplitRoboticsRoutes,
     },
     { fallback: ROUTES.TALK, outlet, onRouteChange: syncHeaderForRoute }
   );
@@ -125,7 +123,6 @@ function boot() {
 
   mountPersonalityBadge(document);
   startAccessoryTracking();
-  installDeeplitRobotics();
 
   function syncHeaderForRoute(route = router.currentRoute() || ROUTES.TALK) {
     const routeName = route.split("?")[0];

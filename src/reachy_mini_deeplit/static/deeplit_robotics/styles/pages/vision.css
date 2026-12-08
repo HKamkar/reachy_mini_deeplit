@@ -1,0 +1,374 @@
+/* Vision: the switches in the order people think of them, and the field: a top-down view around the robot. */
+
+@layer pages {
+  .vision {
+    display: grid;
+    gap: var(--space-5);
+    align-items: start;
+  }
+  .vision__col {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+  .vision__col > .section + .section {
+    margin-top: 0;
+  }
+  /* On a phone the field comes first: what the robot sees is why people open this page. */
+  @media (max-width: 991px) {
+    .vision__col {
+      display: contents;
+    }
+    #vision-sees {
+      order: -1;
+    }
+  }
+
+  .vision a.btn {
+    text-decoration: none;
+  }
+  .vision__note {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    max-width: 62ch;
+  }
+  .vision__subhead {
+    margin-top: var(--space-2);
+    font-size: var(--text-base);
+  }
+  .vision .notice:empty,
+  .vision__pad:has(> .notice[hidden]:only-child) {
+    display: none;
+  }
+  .vision__pad {
+    padding: 0 var(--space-6) var(--space-4);
+  }
+  .vision__pad--empty {
+    padding: var(--space-2) var(--space-6) var(--space-6);
+  }
+
+  /* Who can see: compact switch rows with the personality's face. */
+  .vision__who {
+    border-top: 1px solid var(--border);
+  }
+  .vision__who > .skeleton {
+    padding: var(--space-5) var(--space-6);
+  }
+  .vision__who-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vision__who-list > li + li {
+    border-top: 1px solid var(--border);
+  }
+  .vision__who-row {
+    gap: var(--space-3);
+    min-height: 60px;
+    padding: var(--space-2) var(--space-6);
+  }
+  .vision__who-row .toggle-row__text {
+    flex: 1;
+  }
+  .vision__who-row.is-active .toggle-row__desc {
+    color: var(--accent-text);
+  }
+  .vision__more {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+
+  /* The field */
+  .field {
+    position: relative;
+    width: 100%;
+    max-width: 30rem;
+    margin: 0 auto;
+    aspect-ratio: 1;
+    --track-move: calc(var(--duration-slow) * 2);
+  }
+  .field__svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .field__disc {
+    fill: var(--surface-sunken);
+  }
+  .field__ring {
+    fill: none;
+    stroke: var(--border);
+    stroke-width: 0.6;
+  }
+  .field__ring--outer {
+    stroke: var(--border-strong);
+    stroke-width: 0.8;
+  }
+  .field__axis {
+    stroke: var(--border);
+    stroke-width: 0.4;
+    stroke-dasharray: 1.5 3;
+  }
+  .field__tick {
+    stroke: var(--border-strong);
+    stroke-width: 0.8;
+    stroke-linecap: round;
+  }
+  .field__compass {
+    fill: var(--text-muted);
+    font: 500 9px var(--font-body);
+    text-anchor: middle;
+  }
+  .field__stop--near {
+    stop-color: var(--purple);
+    stop-opacity: 0.42;
+  }
+  .field__stop--far {
+    stop-color: var(--purple);
+    stop-opacity: 0.04;
+  }
+  .field__view,
+  .field__view-edge {
+    transition: opacity var(--duration-slow) var(--ease-out);
+  }
+  .field__view-edge {
+    fill: none;
+    stroke: var(--purple-text);
+    stroke-opacity: 0.45;
+    stroke-width: 0.6;
+    stroke-dasharray: 2 2.5;
+  }
+
+  /* The robot: purple, its own perception; the eyes close when it is not looking. */
+  .field__robot-body {
+    fill: var(--surface-raised);
+    stroke: var(--purple-text);
+    stroke-width: 1.4;
+  }
+  .field__robot-eye {
+    fill: var(--purple-text);
+    transform-box: fill-box;
+    transform-origin: center;
+    transition:
+      transform var(--duration-slow) var(--ease-out),
+      fill var(--duration) var(--ease-out);
+  }
+
+  /* Tracks: a tomato dot for a person (alive, live), a purple ring for a thing; faded when out of view. */
+  .field__track,
+  .field__pos,
+  .field__upright {
+    transition: transform var(--track-move) var(--ease-in-out);
+  }
+  .field__track {
+    transition:
+      transform var(--track-move) var(--ease-in-out),
+      opacity var(--duration-slow) var(--ease-out);
+  }
+  .field__track.is-entering,
+  .field__track.is-leaving {
+    opacity: 0;
+  }
+  .field__track.is-out {
+    opacity: 0.42;
+  }
+  .field__mark {
+    stroke-width: 1.6;
+  }
+  .field__halo {
+    fill: none;
+  }
+  .field__track[data-kind="person"] .field__mark {
+    fill: var(--tomato);
+    stroke: var(--surface-sunken);
+  }
+  .field__track[data-kind="person"] .field__halo {
+    fill: var(--accent-soft);
+  }
+  .field__track[data-kind="thing"] .field__mark {
+    fill: var(--surface-sunken);
+    stroke: var(--purple-text);
+  }
+  .field__track.is-out .field__mark {
+    stroke-dasharray: 2 1.6;
+  }
+  .field__track.is-out[data-kind="person"] .field__mark {
+    fill: var(--surface-sunken);
+    stroke: var(--tomato);
+  }
+  .field__track.is-out .field__halo {
+    fill: none;
+  }
+  .field__label {
+    fill: var(--text);
+    font: 500 8.4px var(--font-body);
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: var(--surface-sunken);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+  }
+
+  /* States: each one looks like itself. */
+  .field[data-state="loading"] .field__view,
+  .field[data-state="loading"] .field__view-edge,
+  .field[data-state="off"] .field__view,
+  .field[data-state="off"] .field__view-edge,
+  .field[data-state="not_installed"] .field__view,
+  .field[data-state="not_installed"] .field__view-edge {
+    opacity: 0;
+  }
+  .field[data-state="off"] .field__robot-eye,
+  .field[data-state="camera_off"] .field__robot-eye,
+  .field[data-state="loading"] .field__robot-eye {
+    transform: scaleY(0.22);
+    fill: var(--text-muted);
+  }
+  .field[data-state="off"] .field__robot-body,
+  .field[data-state="loading"] .field__robot-body {
+    stroke: var(--text-muted);
+  }
+  .field[data-state="starting"] .field__view {
+    animation: field-wake 1.6s var(--ease-in-out) infinite;
+  }
+  .field[data-state="camera_off"] .field__view {
+    opacity: 0.15;
+  }
+  .field[data-state="no_camera"] .field__view {
+    opacity: 0.3;
+  }
+  .field[data-state="no_camera"] .field__view-edge {
+    stroke: var(--warning);
+    stroke-opacity: 0.8;
+  }
+  .field[data-state="not_installed"] .field__disc {
+    fill: none;
+  }
+  .field[data-state="not_installed"] .field__ring,
+  .field[data-state="not_installed"] .field__robot-body {
+    stroke-dasharray: 2 2.6;
+  }
+  .field[data-state="not_installed"] .field__robot-body {
+    fill: none;
+    stroke: var(--purple-text);
+    stroke-opacity: 0.7;
+  }
+  .field[data-state="not_installed"] .field__robot-eye {
+    opacity: 0;
+  }
+  .field[data-state="not_installed"] .field__tick,
+  .field[data-state="not_installed"] .field__axis {
+    opacity: 0.5;
+  }
+  .field[data-state="error"] .field__view {
+    opacity: 0.12;
+  }
+  .field[data-state="error"] .field__view-edge {
+    stroke: var(--danger);
+    stroke-opacity: 0.8;
+  }
+  .field[data-state="error"] .field__robot-body {
+    stroke: var(--danger);
+  }
+  .field[data-state="error"] .field__robot-eye {
+    fill: var(--danger);
+  }
+  @keyframes field-wake {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  .vision__state {
+    display: grid;
+    gap: var(--space-1);
+    justify-items: center;
+    text-align: center;
+    max-width: 34rem;
+    margin: 0 auto;
+  }
+  .vision__state-title {
+    color: var(--text);
+    font: 500 var(--text-md) / 1.3 var(--font-body);
+  }
+  .vision__state-text {
+    color: var(--text-body);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+  .vision__state-text:empty {
+    display: none;
+  }
+
+  .vision__legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2) var(--space-5);
+    margin: 0;
+    padding: var(--space-4) 0 0;
+    border-top: 1px solid var(--border);
+    list-style: none;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+  }
+  .vision__legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .vision__legend-note {
+    color: var(--text-muted);
+  }
+
+  /* One glyph for the legend and the list, the same marks as the field. */
+  .vision__glyph {
+    display: inline-block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+  .vision__glyph--person {
+    background: var(--tomato);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+  .vision__glyph--thing {
+    border: 2px solid var(--purple-text);
+  }
+  .vision__glyph.is-out {
+    opacity: 0.45;
+    box-shadow: none;
+  }
+  .vision__glyph--person.is-out {
+    background: none;
+    border: 2px dashed var(--tomato);
+  }
+  .vision__tracks .row__target {
+    min-height: 56px;
+  }
+  .vision__tracks .vision__glyph {
+    margin: 0 var(--space-2);
+  }
+  .vision__tracks .row.is-out .row__title {
+    color: var(--text-body);
+  }
+  .vision__tracks {
+    border-top: 1px solid var(--border);
+  }
+  .vision__tracks > .skeleton {
+    padding: var(--space-5) var(--space-6);
+  }
+  .vision__deg {
+    min-width: 3.5em;
+    color: var(--text);
+    text-align: right;
+  }
+
+  @media (min-width: 992px) {
+    .vision {
+      grid-template-columns: minmax(20rem, 25rem) minmax(0, 1fr);
+    }
+  }
+}
