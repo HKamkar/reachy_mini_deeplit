@@ -7,6 +7,13 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.8.0 (2026-12-08)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.1 (commit 2679150).
+
+- deeplit® Robotics' own web app replaces Pollen's page: deeplit.ai's design with a light theme, one menu on every page, Talk that moves with the voices, Vision as the one place for seeing, Speakers inside Settings. Installable from the home screen, opens fast on the robot. Live vision keeps people through a busy room: someone half hidden is no longer counted gone and new again (tuned on a 32-minute family test).
+
+
 ## 1.7.0 (2026-12-08)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.1 (commit 2679150).
