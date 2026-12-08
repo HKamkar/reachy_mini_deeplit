@@ -28,6 +28,7 @@ export const setStartupEnabled = (enabled) => rpcCall("startup.set_enabled", { e
 // Live vision on the robot's board (Vision page).
 export const getLiveVision = () => rpcCall("live_vision.config");
 export const setLiveVisionEnabled = (enabled) => rpcCall("live_vision.set_config", { enabled }, { timeoutMs: 20000 });
+export const setLiveVisionGlances = (glances) => rpcCall("live_vision.set_config", { glances });
 export const getLiveVisionLog = () => rpcCall("live_vision.log", {}, { timeoutMs: 20000 });
 // The same log as a plain download, for windows that ignore downloads made in the page (live_vision_routes.py).
 export const LIVE_VISION_LOG_URL = "/deeplit_robotics/live_vision.jsonl";

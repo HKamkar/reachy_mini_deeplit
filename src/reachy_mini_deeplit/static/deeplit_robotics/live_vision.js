@@ -2,7 +2,7 @@
 
 import { describeError } from "../js/api.js";
 import { h } from "../js/ui.js";
-import { LIVE_VISION_LOG_URL, getLiveVision, getLiveVisionLog, setLiveVisionEnabled } from "./api.js";
+import { LIVE_VISION_LOG_URL, getLiveVision, getLiveVisionLog, setLiveVisionEnabled, setLiveVisionGlances } from "./api.js";
 import { plural, setStatus } from "./ui.js";
 
 const REFRESH_MS = 2000;
@@ -32,6 +32,7 @@ function describeTimings(medianMs) {
 
 export async function mountLiveVisionView({ outlet, signal }) {
   const enabledInput = h("input", { type: "checkbox", name: "live_vision" });
+  const glancesInput = h("input", { type: "checkbox", name: "vision_glances" });
   const status = h("p", { class: "settings-status", role: "status", "aria-live": "polite" });
   const stateLine = h("p", { class: "settings-hint" });
   const sceneLine = h("p", { class: "live-vision__scene" });
@@ -79,9 +80,24 @@ export async function mountLiveVisionView({ outlet, signal }) {
             )
           ),
           h(
+            "label",
+            { class: "settings-toggle" },
+            glancesInput,
+            h(
+              "span",
+              {},
+              h("strong", {}, "Glance at people who come in"),
+              h(
+                "span",
+                { class: "settings-hint" },
+                "A short look toward someone who appears, then back; never during a dance, an emotion or head tracking."
+              )
+            )
+          ),
+          h(
             "p",
             { class: "settings-hint" },
-            "In a conversation the robot looks for faces once a second and for objects every 5 seconds, every " +
+            "A personality sees only with live_vision ticked in its Tools. In a conversation the robot looks for faces once a second and for objects every 5 seconds, every " +
               "third time in more detail; when idle, less often. It uses about a quarter of one of its four cores."
           ),
           stateLine,
@@ -133,6 +149,7 @@ export async function mountLiveVisionView({ outlet, signal }) {
   function render(config) {
     enabledInput.checked = Boolean(config.enabled);
     enabledInput.disabled = !config.installed;
+    glancesInput.checked = Boolean(config.glances);
     stateLine.textContent = describeState(config);
     sceneLine.textContent = config.line || (config.state === "running" ? "Nothing seen yet." : "");
     tracksBody.replaceChildren(
@@ -177,6 +194,16 @@ export async function mountLiveVisionView({ outlet, signal }) {
       setStatus(status, `Failed: ${describeError(error)}`, true);
     } finally {
       enabledInput.disabled = false;
+    }
+  });
+
+  glancesInput.addEventListener("change", async () => {
+    try {
+      render(await setLiveVisionGlances(glancesInput.checked));
+      setStatus(status, glancesInput.checked ? "Glances on." : "Glances off.");
+    } catch (error) {
+      glancesInput.checked = !glancesInput.checked;
+      setStatus(status, `Failed: ${describeError(error)}`, true);
     }
   });
 

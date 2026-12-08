@@ -270,6 +270,8 @@ async def test_the_switch_is_saved_and_starts_and_stops_the_thread(tmp_path: Pat
     assert download.status_code == 200 and download.text.count("\n") >= 2
     assert download.headers["content-disposition"].startswith('attachment; filename="live-vision-')
 
+    glances_off = await rpc.methods["live_vision.set_config"]({"glances": False})
+    assert glances_off["glances"] is False and settings.vision_glances is False and glances_off["enabled"] is True
     turned_off = await rpc.methods["live_vision.set_config"]({"enabled": False})
     assert turned_off["enabled"] is False and turned_off["state"] == "off"
     assert refreshed == [True, True], "the prompt follows the switch at once"
@@ -294,3 +296,21 @@ async def test_a_saved_switch_starts_the_thread_with_the_app(tmp_path: Path, mon
 
 async def _true() -> bool:
     return True
+
+
+def test_every_update_reaches_the_glances() -> None:
+    """The feed hands each frame's result to on_update (the glancer)."""
+    heard: list[Any] = []
+    engine = FakeEngine()
+    feed = live_vision.VisionFeed(
+        FakeRobot(),  # type: ignore[arg-type]
+        camera_enabled=lambda: True,
+        seconds_since_activity=lambda: 0.0,
+        app_stopping=lambda: False,
+        engine_factory=lambda _robot: engine,
+        on_update=heard.append,
+    )
+    feed.start()
+    _wait(lambda: len(heard) >= 2)
+    feed.stop()
+    assert heard[1].events[0]["kind"] == "appeared"

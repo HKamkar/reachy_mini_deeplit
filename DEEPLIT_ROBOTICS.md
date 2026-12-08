@@ -192,7 +192,10 @@ default and needs the camera switched on.
   wrong). No reply is asked for, and the note is never saved with the conversation. It works in every mode, and is
   Deeplit Robotics voice's only way to see: DeepSeek reads text only. The **camera** tool stays the active way to
   look: a photo, for models that read pictures.
-- **Not yet.** The robot does not glance at people who come in; that comes next.
+- **Glances.** When someone comes in, the robot turns its head toward them for a moment (about 0.6 s out, 0.4 s
+  hold, 0.7 s back), within its limits, then looks back. Only for a personality that sees, never during a dance, an
+  emotion, a move the model asked for or head tracking, at most once every 20 seconds, and not for someone already in
+  front. **Glance at people who come in** on the Vision page switches it off.
 - **Private.** The vision package is Deeplit Robotics' private code: the release adds it, with its model, to the
   private Hugging Face Space only. A copy of the app without it shows Live vision as not installed.
 

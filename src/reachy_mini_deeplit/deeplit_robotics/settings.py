@@ -36,6 +36,8 @@ class DeeplitRoboticsSettings:
     speakers_enabled: bool = field(default=True, metadata={"env": "DEEPLIT_SPEAKERS_ENABLED"})
     # Deeplit Robotics vision on the robot's board (Vision page); off until switched on.
     live_vision: bool = field(default=False, metadata={"env": "DEEPLIT_LIVE_VISION"})
+    # The robot glances at a person who comes in (Vision page), when its personality sees.
+    vision_glances: bool = field(default=True, metadata={"env": "DEEPLIT_VISION_GLANCES"})
 
 
 _DEFAULTS: dict[str, str | bool | None] = asdict(DeeplitRoboticsSettings())

@@ -116,13 +116,15 @@ class VisionFeed:
         seconds_since_activity: Callable[[], float],
         app_stopping: Callable[[], bool],
         engine_factory: Callable[[ReachyMini], VisionEngine] = build_engine,
+        on_update: Callable[[Any], None] | None = None,
     ) -> None:
-        """Ready to start; nothing runs until ``start``."""
+        """Ready to start; nothing runs until ``start``. ``on_update`` hears every frame's result (the glances)."""
         self._robot = robot
         self._camera_enabled = camera_enabled
         self._seconds_since_activity = seconds_since_activity
         self._app_stopping = app_stopping
         self._engine_factory = engine_factory
+        self._on_update = on_update
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -232,6 +234,8 @@ class VisionFeed:
         body_yaw = math.degrees(self._robot.get_current_joint_positions()[0][0])
         update = engine.run(work, frame, r_before, r_after, body_yaw, time.monotonic(), grab_seconds=grab_seconds)
         self._record(update, grab_seconds)
+        if self._on_update is not None:
+            self._on_update(update)
 
     def _camera_orientation(self) -> NDArray[np.float64]:
         pose = self._robot.get_current_head_pose() @ self._robot.T_head_cam

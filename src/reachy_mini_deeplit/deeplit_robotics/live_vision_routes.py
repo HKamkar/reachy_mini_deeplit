@@ -40,9 +40,16 @@ def register_live_vision_methods(
         feed.start()
 
     async def _config(_params: dict[str, Any]) -> dict[str, object]:
-        return {"enabled": settings.live_vision, **feed.status()}
+        return {"enabled": settings.live_vision, "glances": settings.vision_glances, **feed.status()}
 
     async def _set_config(params: dict[str, Any]) -> dict[str, object]:
+        glances = params.get("glances")
+        if glances is not None:
+            if not isinstance(glances, bool):
+                raise JsonRpcError("glances must be a boolean", reason="invalid_params", code=-32602)
+            await asyncio.to_thread(save_settings, instance_path, vision_glances=glances)
+            if "enabled" not in params:
+                return await _config({})
         enabled = params.get("enabled")
         if not isinstance(enabled, bool):
             raise JsonRpcError("enabled must be a boolean", reason="invalid_params", code=-32602)
@@ -51,7 +58,7 @@ def register_live_vision_methods(
         # The prompt says whether the robot can see: the live session gets it at once.
         await refresh_instructions()
         logger.info("Live vision %s over /rpc", "on" if enabled else "off")
-        return {"enabled": settings.live_vision, **feed.status()}
+        return await _config({})
 
     async def _log(_params: dict[str, Any]) -> dict[str, object]:
         return {"jsonl": feed.debug_log()}
