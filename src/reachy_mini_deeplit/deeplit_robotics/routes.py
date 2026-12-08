@@ -18,6 +18,7 @@ from reachy_mini_deeplit.settings_store import AppSettings
 from reachy_mini_deeplit.deeplit_robotics.modes import MODES
 from reachy_mini_deeplit.deeplit_robotics.glance import Glancer
 from reachy_mini_deeplit.deeplit_robotics.memory import delete_memory_list
+from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.live_vision import VisionFeed
 from reachy_mini_deeplit.deeplit_robotics.vision_scene import personality_sees
 from reachy_mini_deeplit.deeplit_robotics.memory_routes import register_memory_methods
