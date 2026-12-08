@@ -16,13 +16,13 @@ from reachy_mini_deeplit.config import HF_AVAILABLE_VOICES, HF_SPEECH_LANGUAGES,
 from reachy_mini_deeplit.language_routes import register_language_methods
 from reachy_mini_deeplit.deeplit_robotics import modes
 from reachy_mini_deeplit.huggingface_realtime import HuggingFaceRealtimeHandler
-from reachy_mini_deeplit.deeplit_robotics.azure import AzureHandler
 from reachy_mini_deeplit.deeplit_robotics.handlers import DeeplitRoboticsHandler, DeeplitRoboticsVoiceHandler
 from reachy_mini_deeplit.deeplit_robotics.settings import settings
 
 
 FEMALE_HF_VOICES = {"Serena", "Vivian", "Ono_Anna", "Sohee"}  # per the Qwen3-TTS model card
-FEMALE_AZURE_VOICES = {"marin", "coral", "shimmer", "sage"}  # median pitch 211-255 Hz on Azure
+# The OpenAI realtime voices a personality may have saved in the Azure mode of versions up to 1.6.
+OLD_AZURE_VOICES = ("marin", "coral", "sage", "cedar", "ash", "ballad", "verse", "alloy", "echo", "shimmer")
 FEMALE_TTS_VOICES = {"nova", "shimmer"}
 
 
@@ -49,7 +49,6 @@ def test_the_modes_table_can_be_imported_before_pollens_config() -> None:
     [
         ("deployed", DeeplitRoboticsHandler),
         ("local", DeeplitRoboticsHandler),
-        ("azure", AzureHandler),
         ("deeplit", DeeplitRoboticsVoiceHandler),
     ],
 )
@@ -61,68 +60,16 @@ def test_each_connection_mode_gets_its_handler(monkeypatch: pytest.MonkeyPatch, 
     assert issubclass(expected, HuggingFaceRealtimeHandler)
 
 
-@pytest.mark.parametrize("mode", ["azure", "deeplit", " Azure "])
+@pytest.mark.parametrize("mode", ["deeplit", " Deeplit "])
 def test_pollens_config_accepts_the_extensions_modes(mode: str) -> None:
     """A mode from the .env or settings.json is kept; anything else falls back as in Pollen's app."""
     assert config_mod.normalize_hf_connection_mode(mode) == mode.strip().lower()
     assert config_mod.normalize_hf_connection_mode("openai") is None
 
 
-@pytest.mark.parametrize(
-    "endpoint",
-    [
-        "https://robot.openai.azure.com",
-        "https://robot.openai.azure.com/",
-        "https://robot.openai.azure.com/openai/v1/",
-    ],
-)
-def test_parse_azure_openai_endpoint_targets_the_v1_api(endpoint: str) -> None:
-    """The resource endpoint maps to the v1 API over HTTPS and WSS, with or without the /openai/v1 suffix."""
-    assert modes.parse_azure_openai_endpoint(endpoint) == (
-        "https://robot.openai.azure.com/openai/v1",
-        "wss://robot.openai.azure.com/openai/v1",
-    )
-
-
-def test_parse_azure_openai_endpoint_rejects_plain_http() -> None:
-    """The key must never travel over an unencrypted connection."""
-    with pytest.raises(ValueError):
-        modes.parse_azure_openai_endpoint("http://robot.openai.azure.com")
-
-
-def test_azure_mode_offers_openai_voices(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Azure OpenAI realtime only speaks OpenAI's voices; the Hugging Face modes keep the Qwen3-TTS ones."""
-    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "azure")
-    assert config_mod.get_available_voices() == list(modes.AZURE_VOICES)
-    assert config_mod.get_default_voice() == "cedar"
-
-    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "deployed")
-    assert config_mod.get_available_voices() == HF_AVAILABLE_VOICES
-    assert config_mod.get_default_voice() == config_mod.HF_DEFAULTS.voice
-
-
-@pytest.mark.parametrize("missing", ["azure_endpoint", "azure_api_key", "azure_deployment"])
-def test_azure_connection_needs_endpoint_key_and_deployment(monkeypatch: pytest.MonkeyPatch, missing: str) -> None:
-    """Azure mode is ready only once the endpoint, key and deployment are all set."""
-    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "azure")
-    settings.azure_endpoint, settings.azure_api_key = "https://robot.openai.azure.com", "secret"
-    settings.azure_deployment = "gpt-realtime-2.1"
-
-    selection = config_mod.get_hf_connection_selection()
-    assert (selection.mode, selection.has_target) == ("azure", True)
-
-    setattr(settings, missing, None)
-    assert config_mod.get_hf_connection_selection().has_target is False
-
-
-def test_azure_languages_are_valid_two_letter_codes_with_native_names() -> None:
-    """Every Azure language can be saved by language.set and shows its own name in the picker."""
-    codes = [language.code for language in modes.AZURE_SPEECH_LANGUAGES]
-    assert len(codes) == len(set(codes))
-    assert all(len(code) == 2 and code.isascii() and code.islower() for code in codes)
-    assert all(language.native_name and not language.flag for language in modes.AZURE_SPEECH_LANGUAGES)
-    persian = next(language for language in modes.AZURE_SPEECH_LANGUAGES if language.code == "fa")
-    assert (persian.name, persian.native_name) == ("Persian", "فارسی")
+def test_the_removed_azure_mode_falls_back_to_pollens_default() -> None:
+    """A robot saved on Azure OpenAI realtime (versions up to 1.6) starts on Pollen's servers instead."""
+    assert config_mod.normalize_hf_connection_mode("azure") is None
 
 
 def _rpc_call(client: TestClient, method: str) -> dict[str, Any]:
@@ -133,12 +80,12 @@ def _rpc_call(client: TestClient, method: str) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(
-    ("mode", "offers_farsi", "count"), [("deployed", False, 10), ("azure", True, 30), ("deeplit", False, 10)]
+    ("mode", "offers_farsi", "count"), [("deployed", False, 10), ("local", False, 10), ("deeplit", False, 10)]
 )
 def test_language_choices_follow_the_backend(
     monkeypatch: pytest.MonkeyPatch, mode: str, offers_farsi: bool, count: int
 ) -> None:
-    """Azure OpenAI offers Farsi, Dutch and more; Pollen's servers and Deeplit voice the ten languages they speak."""
+    """Pollen's servers and Deeplit voice offer the ten languages they speak."""
     monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", mode)
     monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", "auto")
     monkeypatch.setattr(config, "PROFILE_LANGUAGES", {})
@@ -153,18 +100,6 @@ def test_language_choices_follow_the_backend(
     assert len(codes) == count == len(set(codes))
     assert ("fa" in codes) is offers_farsi
     assert ("nl" in codes) is offers_farsi
-
-
-def test_every_hugging_face_voice_has_an_azure_stand_in_of_the_same_gender(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A woman's voice stays a woman's voice on Azure, a man's a man's."""
-    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", "azure")
-
-    for hf_voice in HF_AVAILABLE_VOICES:
-        stand_in = modes.backend_voice(hf_voice)
-        assert stand_in in modes.AZURE_VOICES, hf_voice
-        assert (stand_in in FEMALE_AZURE_VOICES) == (hf_voice in FEMALE_HF_VOICES), hf_voice
-    assert modes.backend_voice("serena") == "marin"  # profile files are not consistent about case
-    assert modes.backend_voice("coral") == "coral"  # an OpenAI voice picked by the user is kept
 
 
 def test_hugging_face_modes_keep_their_own_voices(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -182,7 +117,7 @@ def test_deeplit_voice_speaks_tts_voices_and_keeps_each_personalitys_gender(monk
         stand_in = modes.backend_voice(hf_voice)
         assert stand_in in modes.DEEPLIT_VOICES, hf_voice
         assert (stand_in in FEMALE_TTS_VOICES) == (hf_voice in FEMALE_HF_VOICES), hf_voice
-    for azure_voice in modes.AZURE_VOICES:  # a voice picked on Azure realtime still works
+    for azure_voice in OLD_AZURE_VOICES:  # a voice picked on Azure realtime still works
         assert modes.backend_voice(azure_voice) in modes.DEEPLIT_VOICES, azure_voice
     assert modes.backend_voice("Onyx") == "Onyx"  # a tts voice picked by the user is kept
     assert modes.speech_languages() == HF_SPEECH_LANGUAGES

@@ -1,4 +1,4 @@
-"""Deeplit Robotics' own settings: the Azure OpenAI deployment, Deeplit's services, the Speakers and Vision switches.
+"""Deeplit Robotics' own settings: Deeplit's services, the Speakers and Vision switches.
 
 Each starts from its environment variable (the instance .env included); what the page saves wins. Pollen's settings
 store rewrites settings.json from the fields it knows, so these are kept beside it in deeplit_robotics.json, readable
@@ -27,9 +27,6 @@ _STORE_LOCK = threading.Lock()
 class DeeplitRoboticsSettings:
     """The settings in use: the environment's, with those saved from the page over them."""
 
-    azure_endpoint: str | None = field(default=None, metadata={"env": "AZURE_OPENAI_ENDPOINT"})
-    azure_deployment: str | None = field(default=None, metadata={"env": "AZURE_OPENAI_REALTIME_DEPLOYMENT"})
-    azure_api_key: str | None = field(default=None, metadata={"env": "AZURE_OPENAI_API_KEY"})
     # One address and one key for all of Deeplit's services, each at its own path (/v1/voiceprint, /v1/realtime).
     services_url: str | None = field(default=None, metadata={"env": "DEEPLIT_SERVICES_URL"})
     services_api_key: str | None = field(default=None, metadata={"env": "DEEPLIT_SERVICES_API_KEY"})

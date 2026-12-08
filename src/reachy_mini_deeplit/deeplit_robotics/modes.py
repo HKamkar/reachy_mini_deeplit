@@ -1,7 +1,7 @@
 """Deeplit Robotics' connection modes, beside Pollen's two (deployed, local): one entry each in ``MODES``.
 
-An entry names the mode's handler, its voices and languages, the voice standing in for each other backend's, how a
-session is framed, and the settings it needs. Pollen's config asks this table about every mode it does not know.
+An entry names the mode's handler, its voices and languages, the voice standing in for each other backend's, when the
+model may move the robot, and the settings it needs. Pollen's config asks this table about every mode it does not know.
 """
 
 import os
@@ -9,19 +9,17 @@ from typing import TYPE_CHECKING
 from pathlib import Path
 from importlib import import_module
 from dataclasses import dataclass
-from urllib.parse import urlsplit, urlunsplit
 from collections.abc import Mapping, Callable
 
 from reachy_mini.io.jsonrpc import JsonRpcError
 from reachy_mini_deeplit.config import HF_SPEECH_LANGUAGES, SpeechLanguage
-from reachy_mini_deeplit.deeplit_robotics.settings import settings, save_settings, services_ready
+from reachy_mini_deeplit.deeplit_robotics.settings import settings, services_ready
 
 
 if TYPE_CHECKING:
     from reachy_mini_deeplit.deeplit_robotics.handlers import DeeplitRoboticsHandler
 
 
-AZURE_MODE = "azure"
 DEEPLIT_VOICE_MODE = "deeplit"
 # The handler of Pollen's own modes: Pollen's, extended.
 POLLEN_MODES_HANDLER = "handlers:DeeplitRoboticsHandler"
@@ -47,70 +45,14 @@ class Mode:
     is_ready: Callable[[], bool]
     # Checks and saves the page's fields for this mode (backend.config); raises JsonRpcError.
     save: Callable[[Mapping[str, object], str | Path | None], None]
-    # Put before the personality, which then comes under "# Character", its language rule under "# Language".
-    character_frame: str = ""
     # When the model may move the robot: the prompt's last part, where the model follows it best.
     movement_rule: str = ""
 
 
-# Languages offered with Azure OpenAI realtime. OpenAI publishes no fixed list (its transcription
-# rejects codes it cannot handle), so these are widely spoken ones its models hear and speak well,
-# without flags: a flag names a country, not a language. Any other ISO 639-1 code works from the .env.
-AZURE_SPEECH_LANGUAGES: tuple[SpeechLanguage, ...] = (
-    SpeechLanguage("ar", "Arabic", "العربية", ""),
-    SpeechLanguage("zh", "Chinese", "中文", ""),
-    SpeechLanguage("cs", "Czech", "Čeština", ""),
-    SpeechLanguage("da", "Danish", "Dansk", ""),
-    SpeechLanguage("nl", "Dutch", "Nederlands", ""),
-    SpeechLanguage("en", "English", "English", ""),
-    SpeechLanguage("fi", "Finnish", "Suomi", ""),
-    SpeechLanguage("fr", "French", "Français", ""),
-    SpeechLanguage("de", "German", "Deutsch", ""),
-    SpeechLanguage("el", "Greek", "Ελληνικά", ""),
-    SpeechLanguage("he", "Hebrew", "עברית", ""),
-    SpeechLanguage("hi", "Hindi", "हिन्दी", ""),
-    SpeechLanguage("hu", "Hungarian", "Magyar", ""),
-    SpeechLanguage("id", "Indonesian", "Bahasa Indonesia", ""),
-    SpeechLanguage("it", "Italian", "Italiano", ""),
-    SpeechLanguage("ja", "Japanese", "日本語", ""),
-    SpeechLanguage("ko", "Korean", "한국어", ""),
-    SpeechLanguage("no", "Norwegian", "Norsk", ""),
-    SpeechLanguage("fa", "Persian", "فارسی", ""),
-    SpeechLanguage("pl", "Polish", "Polski", ""),
-    SpeechLanguage("pt", "Portuguese", "Português", ""),
-    SpeechLanguage("ro", "Romanian", "Română", ""),
-    SpeechLanguage("ru", "Russian", "Русский", ""),
-    SpeechLanguage("es", "Spanish", "Español", ""),
-    SpeechLanguage("sv", "Swedish", "Svenska", ""),
-    SpeechLanguage("th", "Thai", "ไทย", ""),
-    SpeechLanguage("tr", "Turkish", "Türkçe", ""),
-    SpeechLanguage("uk", "Ukrainian", "Українська", ""),
-    SpeechLanguage("ur", "Urdu", "اردو", ""),
-    SpeechLanguage("vi", "Vietnamese", "Tiếng Việt", ""),
-)
-
-# The OpenAI Realtime voices, the only ones Azure OpenAI realtime offers.
-AZURE_VOICES = ("alloy", "ash", "ballad", "cedar", "coral", "echo", "marin", "sage", "shimmer", "verse")
-# The OpenAI voice that stands in for each Hugging Face voice on Azure, so a personality keeps its
-# gender and character. Genders and characters from the Qwen3-TTS model card; OpenAI voices placed
-# by their median pitch measured on gpt-realtime-2.1-mini: female shimmer 255 Hz, coral 250, sage 229,
-# marin 211; male echo 123, ash 137, cedar 157. alloy, ballad and verse (167-198 Hz) are left to
-# explicit choice, as their pitch does not settle it.
-AZURE_VOICE_FOR_HF_VOICE: dict[str, str] = {
-    "Serena": "marin",  # warm, gentle young female
-    "Vivian": "coral",  # bright, slightly edgy young female
-    "Ono_Anna": "shimmer",  # playful, light female
-    "Sohee": "sage",  # warm female, rich emotion
-    "Aiden": "cedar",  # sunny American male
-    "Ryan": "ash",  # dynamic male
-    "Dylan": "ash",  # youthful male
-    "Eric": "echo",  # lively, slightly husky male
-    "Uncle_Fu": "echo",  # seasoned male, low and mellow
-}
-
 # The voices of Azure OpenAI's tts model, which the Deeplit voice server speaks with.
 DEEPLIT_VOICES = ("alloy", "echo", "fable", "nova", "onyx", "shimmer")
-# The tts voice that stands in for each Hugging Face voice (and each Azure realtime voice), keeping its gender:
+# The tts voice that stands in for each Hugging Face voice (and each OpenAI realtime voice a personality may have
+# saved from the Azure mode of versions up to 1.6), keeping its gender:
 # female nova (bright) and shimmer (soft), male echo (warm), onyx (deep) and fable (light), alloy neutral.
 DEEPLIT_VOICE_FOR_VOICE: dict[str, str] = {
     "Serena": "shimmer",  # warm, gentle young female
@@ -131,23 +73,6 @@ DEEPLIT_VOICE_FOR_VOICE: dict[str, str] = {
     "verse": "alloy",
 }
 
-# gpt-realtime plays Pollen's short personality prompts too literally: replies 2-4 times longer than Pollen's model on
-# Hugging Face gives, and every habit of the character in every reply (the butler's apology, the Queen's "Your
-# Majesty"). Tested on five personalities: this frame brings both close to Pollen's model.
-AZURE_CHARACTER_FRAME = """# Role
-You are a small home robot playing the character below, out loud, in a live spoken conversation. Stay in the \
-character in every reply and in every language: its attitude, its words, its humour. Answer the way the \
-character would, not the way a helpful assistant would.
-
-# How to speak
-- Brief: one sentence, about 20 words at most, unless the user asks for more. Spoken words only: no lists, no steps.
-- The character's habits (a title, an apology, a nickname, a catchphrase) are seasoning: use one now and then, \
-never in every reply, and never the same words twice in a row.
-- If the character reminds or corrects the user about something (how to address it, a rule), do it at most \
-once in a conversation, then let it go.
-- Vary your words, jokes and facts from one reply to the next."""
-
-
 # DeepSeek behind Deeplit voice plays emotions and moves the robot unasked, where Pollen's model only talks; with
 # the gestures the robot already makes while it speaks, that was too much (owner, 2026-12-07). Measured on
 # DeepSeek-V4-Pro, 48 chat replies: 20 moved the robot without this rule, 8 with it at the end of the prompt (11 of
@@ -157,46 +82,6 @@ MOVE_ONLY_WHEN_ASKED = (
     "to celebrate or to comfort someone: your body already moves as you speak, and words are enough. Call them only "
     "when the user asks you in words to dance, to show an emotion, or to look or turn somewhere."
 )
-
-
-def parse_azure_openai_endpoint(endpoint: str) -> tuple[str, str]:
-    """Return the HTTPS and WSS base URLs of an Azure OpenAI resource's v1 API."""
-    parsed = urlsplit(endpoint.strip())
-    if parsed.scheme.lower() != "https" or not parsed.netloc:
-        raise ValueError(f"Expected AZURE_OPENAI_ENDPOINT to be an https:// URL, got: {endpoint}")
-    # Accept the resource endpoint as the portal shows it, with or without the /openai/v1 suffix.
-    path = parsed.path.rstrip("/").removesuffix("/openai/v1") + "/openai/v1"
-    return urlunsplit(("https", parsed.netloc, path, "", "")), urlunsplit(("wss", parsed.netloc, path, "", ""))
-
-
-def _azure_is_ready() -> bool:
-    return bool(settings.azure_endpoint and settings.azure_api_key and settings.azure_deployment)
-
-
-def _save_azure(params: Mapping[str, object], instance_path: str | Path | None) -> None:
-    # Empty fields keep what is saved (or set in the .env), so the key is typed once and never sent back.
-    endpoint, deployment, api_key = (
-        str(params.get(name) or "").strip() or None for name in ("azure_endpoint", "azure_deployment", "azure_api_key")
-    )
-    if endpoint is not None:
-        try:
-            parse_azure_openai_endpoint(endpoint)
-        except ValueError as exc:
-            raise JsonRpcError(
-                "Azure OpenAI endpoint must start with https://", reason="invalid_azure_endpoint", code=-32602
-            ) from exc
-    missing = [
-        label
-        for label, value in (
-            ("endpoint", endpoint or settings.azure_endpoint),
-            ("deployment", deployment or settings.azure_deployment),
-            ("API key", api_key or settings.azure_api_key),
-        )
-        if not value
-    ]
-    if missing:
-        raise JsonRpcError(f"Azure OpenAI {', '.join(missing)} required", reason="missing_azure_config", code=-32602)
-    save_settings(instance_path, azure_endpoint=endpoint, azure_deployment=deployment, azure_api_key=api_key)
 
 
 def deeplit_voice_ws_url() -> str | None:
@@ -224,17 +109,6 @@ def _check_deeplit_voice(_params: Mapping[str, object], _instance_path: str | Pa
 
 
 MODES: dict[str, Mode] = {
-    # Azure OpenAI realtime: a speech-to-speech model on the user's own Azure deployment.
-    AZURE_MODE: Mode(
-        handler="azure:AzureHandler",
-        voices=AZURE_VOICES,
-        default_voice="cedar",
-        stand_ins=AZURE_VOICE_FOR_HF_VOICE,
-        languages=AZURE_SPEECH_LANGUAGES,
-        is_ready=_azure_is_ready,
-        save=_save_azure,
-        character_frame=AZURE_CHARACTER_FRAME,
-    ),
     DEEPLIT_VOICE_MODE: Mode(
         handler="handlers:DeeplitRoboticsVoiceHandler",
         voices=DEEPLIT_VOICES,

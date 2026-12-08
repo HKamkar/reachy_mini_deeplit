@@ -1,10 +1,9 @@
 """Deeplit Robotics' realtime handlers: Pollen's Hugging Face handler with the conversation features added.
 
 ``DeeplitRoboticsHandler`` runs on Pollen's Hugging Face servers; ``DeeplitRoboticsVoiceHandler`` on the Deeplit voice
-server, and ``AzureHandler`` (azure.py) on Azure OpenAI. On every backend the robot tells the voices in the room apart
-(speakers.py), saves and replays each personality's conversation (conversation.py), tells the model what the robot
-sees (vision_scene.py), keeps the page's status on what happens in the room, and answers a move the model made
-without a word.
+server. On both the robot tells the voices in the room apart (speakers.py), saves and replays each personality's
+conversation (conversation.py), tells the model what the robot sees (vision_scene.py), keeps the page's status on what
+happens in the room, and answers a move the model made without a word.
 """
 
 import time
@@ -167,7 +166,7 @@ class DeeplitRoboticsHandler(HuggingFaceRealtimeHandler):
         return True
 
     def _resolve_backend_voice(self, voice: str | None, *, source: str, fallback: str | None = None) -> str | None:
-        # Azure and Deeplit voice offer other voices: each of Pollen's has a stand-in there.
+        # Deeplit voice offers other voices: each of Pollen's has a stand-in there.
         return super()._resolve_backend_voice(voice and backend_voice(voice), source=source, fallback=fallback)
 
     async def receive(self, frame: Tuple[int, NDArray[np.int16]]) -> None:

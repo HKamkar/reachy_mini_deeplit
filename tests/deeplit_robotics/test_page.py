@@ -116,7 +116,7 @@ def test_listened_events_are_dispatched_by_pollen_settings() -> None:
         event for script in EXTENSION_SCRIPTS for event in LISTENED_EVENT.findall(script.read_text(encoding="utf-8"))
     }
     dispatched = set(DISPATCHED_EVENT.findall((STATIC / "js" / "views" / "settings.js").read_text(encoding="utf-8")))
-    assert listened == {"connection:payload", "connection:status"}
+    assert listened == {"connection:status"}
     assert listened <= dispatched
 
 

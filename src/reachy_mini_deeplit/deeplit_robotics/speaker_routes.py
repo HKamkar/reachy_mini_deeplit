@@ -45,7 +45,7 @@ def register_speaker_methods(
         before = speakers_active()
         await asyncio.to_thread(save_settings, instance_path, speakers_enabled=enabled)
         if before != speakers_active():
-            # The session's turn handling depends on it (on Azure the reply waits for the voice).
+            # The session's prompt depends on it (the people rule).
             await restart("speaker_settings_changed")
         return _config_json()
 
