@@ -7,6 +7,13 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.4.0 (2026-12-08)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- Runs without Pollen's Reachy Mini app: a Start with the robot switch in Settings, and the page can be added to a phone's home screen
+
+
 ## 1.3.1 (2026-12-07)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
