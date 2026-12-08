@@ -107,6 +107,17 @@ daemon locally, without that stream.
 - **On a phone**, "Add to Home Screen" gives it an icon (Reachy's head) and opens it full screen on an iPhone. Android
   opens it from the icon in the browser: Chrome installs full-screen apps only from https pages.
 
+## Safe speeds
+
+Some of Pollen's recorded emotions and dances command speeds no motor can follow, so the robot jumped (measured at
+100 Hz: the dance grid_snap turns the head at 4,000 deg/s, jackson_square 2,169, yeah_nod 1,500, chicken_peck
+shifts it at 2,000 mm/s, the emotion dying1 760 deg/s; the median of the 107 moves is 119 deg/s). The speed guard
+(`deeplit_robotics/speed_guard.py`, one hook in Pollen's `main.py`) sits where Pollen's movement loop sends every
+target to the motors and limits how far each may move from the last: head turn 180 deg/s, head shift 300 mm/s, body
+turn 120 deg/s, antennas 600 deg/s. Every source is covered (dances, emotions, speech gestures, idle moves, tools);
+gentle moves are unchanged. In the simulator the guarded dances and emotions moved no faster than a steady turn at
+those limits.
+
 ## Memory
 
 Each personality, built-in, made in the app or started by an accessory, remembers on its own. Everything is stored in

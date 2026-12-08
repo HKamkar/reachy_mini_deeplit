@@ -193,7 +193,9 @@ def run(
 
     app_lifecycle.wake_up_if_sleeping(robot, logger)
 
-    movement_manager = MovementManager(current_robot=robot)
+    from reachy_mini_deeplit.deeplit_robotics.speed_guard import speed_guarded
+
+    movement_manager = MovementManager(current_robot=speed_guarded(robot))
 
     deps = ToolDependencies(
         reachy_mini=robot,
