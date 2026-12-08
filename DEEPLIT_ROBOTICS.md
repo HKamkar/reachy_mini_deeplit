@@ -90,6 +90,22 @@ per hour than a realtime model. Personalities, tools, memory, gestures and motio
   word. The app then asks it for a short reply once the move has started, at most once a turn (in every mode).
 - **Known gap.** Questions about what the camera sees are not yet tested in this mode.
 
+## Without the Reachy Mini app
+
+Pollen's Reachy Mini app (desktop or phone) is needed to install and update the app, and no longer to run it. While it
+is open, the robot streams video and sound to it, whether it shows them or not: about 40% of the robot's processor and
+300 kB/s of Wi-Fi (measured 2026-12-07). The app itself gets the microphone, speaker and camera from the robot's
+daemon locally, without that stream.
+
+- **Start with the robot** (Settings): makes Reachy Mini Deeplit Robotics the daemon's startup app. It then starts
+  when the robot wakes up after booting, and when an antenna of an idle robot is touched. The choice is kept by the
+  daemon (`/api/apps/startup-app`), across reboots and updates; switched off, the robot starts no app by itself (it
+  only clears this app, never another app's choice). A robot whose software has no startup app says so.
+- **The page** is served by the app at `http://reachy-mini.local:7860` (the robot's name on your network): settings,
+  the conversation, Memory and Speakers, in any browser.
+- **On a phone**, "Add to Home Screen" gives it an icon (Reachy's head) and opens it full screen on an iPhone. Android
+  opens it from the icon in the browser: Chrome installs full-screen apps only from https pages.
+
 ## Memory
 
 Each personality, built-in, made in the app or started by an accessory, remembers on its own. Everything is stored in

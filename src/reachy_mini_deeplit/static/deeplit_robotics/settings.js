@@ -1,12 +1,13 @@
 /**
- * Deeplit Robotics' parts of Pollen's Settings view: two more connection modes, and its own services.
+ * Deeplit Robotics' parts of Pollen's Settings view: two more connection modes, its own services, and the switch that
+ * starts the app with the robot.
  * Pollen's connection form tells them about itself with two events: `connection:payload` (detail: the
  * backend.config payload, before it is sent) and `connection:status` (detail: the conversation.status payload).
  */
 
 import { describeError } from "../js/api.js";
 import { h } from "../js/ui.js";
-import { checkServices, getServicesConfig, setServicesConfig } from "./api.js";
+import { checkServices, getServicesConfig, getStartupConfig, setServicesConfig, setStartupEnabled } from "./api.js";
 import { setStatus } from "./ui.js";
 
 const AZURE_MODE = "azure";
@@ -198,6 +199,80 @@ export function addServicesSection(view) {
           { class: "settings-status-grid" },
           h("div", { class: "settings-status-row" }, h("dt", { class: "settings-status-label" }, "Version"), version)
         )
+      )
+    )
+  );
+}
+
+// The app as the daemon's startup app: it starts at wake-up and on an antenna touch, with no Reachy Mini app open.
+export function addStartupSection(view) {
+  const servicesSection = [...view.querySelectorAll(".settings-section")].find((section) =>
+    section.querySelector(".settings-section-title")?.textContent.includes("Deeplit Robotics services")
+  );
+  if (!servicesSection) throw new Error("the Deeplit Robotics services section not found");
+
+  // The address to open this page at in a browser: where it is open now, unless that is the robot itself.
+  const local = ["0.0.0.0", "localhost", "127.0.0.1"].includes(location.hostname);
+  const address = local ? "http://reachy-mini.local:7860" : location.origin;
+  const toggle = h("input", { type: "checkbox", name: "start_with_robot", disabled: "disabled" });
+  const status = h("p", { class: "settings-status", role: "status", "aria-live": "polite" });
+
+  function render(config) {
+    toggle.checked = Boolean(config?.enabled);
+    toggle.disabled = !config?.available;
+    if (!config?.available) {
+      setStatus(status, "This robot's software cannot start an app by itself yet: update the robot first.", true);
+    } else if (config.enabled) {
+      setStatus(status, "Starts when the robot wakes up, and when you touch an antenna while no app runs.");
+    } else if (config.startup_app) {
+      setStatus(status, `The robot starts ${config.startup_app} by itself now; switch on to start this app instead.`);
+    } else {
+      setStatus(status, "Off: start the app from the Reachy Mini app.");
+    }
+  }
+
+  toggle.addEventListener("change", async () => {
+    const wanted = toggle.checked;
+    toggle.disabled = true;
+    setStatus(status, "Saving…");
+    try {
+      render(await setStartupEnabled(wanted));
+    } catch (error) {
+      toggle.checked = !wanted;
+      toggle.disabled = false;
+      setStatus(status, `Failed: ${describeError(error)}`, true);
+    }
+  });
+
+  getStartupConfig()
+    .then(render)
+    .catch((error) => setStatus(status, `Could not ask the robot: ${describeError(error)}`, true));
+
+  servicesSection.after(
+    h(
+      "section",
+      { class: "settings-section" },
+      h("h2", { class: "settings-section-title" }, "Start with the robot"),
+      h(
+        "div",
+        { class: "settings-form" },
+        h(
+          "label",
+          { class: "settings-toggle" },
+          toggle,
+          h(
+            "span",
+            {},
+            h("strong", {}, "Start Reachy Mini Deeplit Robotics with the robot"),
+            h(
+              "span",
+              { class: "settings-hint" },
+              "No Reachy Mini app needed, and better closed: while it is open the robot streams video and sound " +
+                `to it, about 40% of its processor. Open this page in a browser instead: ${address}`
+            )
+          )
+        ),
+        status
       )
     )
   );

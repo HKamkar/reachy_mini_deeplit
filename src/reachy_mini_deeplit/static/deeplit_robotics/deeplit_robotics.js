@@ -8,7 +8,7 @@ import { h } from "../js/ui.js";
 import { ROUTES } from "./constants.js";
 import { addClearButton } from "./conversation.js";
 import { mountMemoryView } from "./memory.js";
-import { addConnectionModes, addServicesSection } from "./settings.js";
+import { addConnectionModes, addServicesSection, addStartupSection } from "./settings.js";
 import { mountSpeakersView } from "./speakers.js";
 
 const ICON_ATTRIBUTES =
@@ -101,6 +101,7 @@ export function installDeeplitRobotics() {
         if (view.classList.contains("view--settings")) {
           addPart("connection modes", () => addConnectionModes(view));
           addPart("services section", () => addServicesSection(view));
+          addPart("start with the robot", () => addStartupSection(view));
         } else if (view.classList.contains("view--talk")) {
           addPart("Clear button", () => addClearButton(view, signal));
         }

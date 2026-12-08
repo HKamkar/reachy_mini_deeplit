@@ -20,6 +20,7 @@ from reachy_mini_deeplit.deeplit_robotics.memory import delete_memory_list
 from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.memory_routes import register_memory_methods
 from reachy_mini_deeplit.deeplit_robotics.speaker_routes import register_speaker_methods
+from reachy_mini_deeplit.deeplit_robotics.startup_routes import register_startup_methods
 from reachy_mini_deeplit.deeplit_robotics.services_routes import register_services_methods
 from reachy_mini_deeplit.deeplit_robotics.conversation_store import forget_conversation
 
@@ -111,6 +112,7 @@ def register_deeplit_robotics_methods(console: "LocalStream", rpc: JsonRpcServer
             forget_live_conversation=console._conversation_panel.forget,
         )
         register_services_methods(rpc, instance_path=instance_path, restart=console.request_backend_restart)
+        register_startup_methods(rpc, robot=console._robot)
         register_speaker_methods(
             rpc,
             instance_path=instance_path,

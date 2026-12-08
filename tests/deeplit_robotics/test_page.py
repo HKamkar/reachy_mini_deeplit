@@ -135,3 +135,25 @@ def test_script_parses(script: Path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_the_page_can_be_added_to_a_phone_home_screen() -> None:
+    """The manifest and icons exist and the page links them, so it opens full screen from a home-screen icon."""
+    import json
+
+    index = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert '<link rel="manifest" href="/static/deeplit_robotics/manifest.webmanifest" />' in index
+    assert '<link rel="apple-touch-icon" href="/static/deeplit_robotics/icon-180.png" />' in index
+    assert '<meta name="apple-mobile-web-app-capable" content="yes" />' in index
+
+    manifest = json.loads((EXTENSION / "manifest.webmanifest").read_text(encoding="utf-8"))
+    assert manifest["display"] == "standalone" and manifest["start_url"] == "/"
+    assert (EXTENSION / "icon-180.png").read_bytes().startswith(b"\x89PNG")
+    for icon in manifest["icons"]:
+        assert (STATIC / icon["src"].removeprefix("/static/")).read_bytes().startswith(b"\x89PNG"), icon["src"]
+
+
+def test_settings_get_the_start_with_the_robot_switch() -> None:
+    """The Settings view adds the switch after the services section."""
+    script = (EXTENSION / "deeplit_robotics.js").read_text(encoding="utf-8")
+    assert 'addPart("start with the robot", () => addStartupSection(view));' in script

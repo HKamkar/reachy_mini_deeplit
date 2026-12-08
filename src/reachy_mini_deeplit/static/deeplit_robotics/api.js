@@ -20,3 +20,7 @@ export const getSpeakersConfig = () => rpcCall("speakers.config");
 export const setSpeakersEnabled = (enabled) => rpcCall("speakers.set_config", { enabled });
 export const resetSpeakers = () => rpcCall("speakers.reset");
 export const getRecentSpeakers = () => rpcCall("speakers.recent");
+
+// Start with the robot: this app as the daemon's startup app (wake-up, antenna touch).
+export const getStartupConfig = () => rpcCall("startup.config");
+export const setStartupEnabled = (enabled) => rpcCall("startup.set_enabled", { enabled });

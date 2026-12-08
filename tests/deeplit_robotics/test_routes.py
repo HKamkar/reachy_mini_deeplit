@@ -211,6 +211,8 @@ def test_a_personality_that_cannot_be_deleted_keeps_its_memory(tmp_path: Path) -
         "speakers.set_config",
         "speakers.reset",
         "speakers.recent",
+        "startup.config",
+        "startup.set_enabled",
     ],
 )
 def test_the_page_finds_the_extensions_methods(tmp_path: Path, method: str) -> None:
