@@ -1,4 +1,4 @@
-"""Live vision as a passive ability: ticked in a personality's Tools, that personality sees.
+"""Live vision as a passive ability: ticked in a personality's Tools, that personality sees (extension_tools.py).
 
 Not a tool the model calls (the Deeplit Robotics handlers leave it out of the session's tools): a ticked personality
 gets a note of what the camera sees before the user's words, and a prompt line about it (vision_scene.py). Live vision

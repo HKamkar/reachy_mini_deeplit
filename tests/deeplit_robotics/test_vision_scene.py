@@ -5,8 +5,9 @@ from typing import Any
 
 import pytest
 
+import reachy_mini_deeplit.tools.core_tools as core_tools
 import reachy_mini_deeplit.deeplit_robotics.vision_scene as vision_scene
-from reachy_mini_deeplit.tools.live_vision import LiveVision
+from reachy_mini_deeplit.personality import available_tool_catalog
 from reachy_mini_deeplit.deeplit_robotics.vision_scene import (
     LIVE_VISION_TOOL,
     SCENE_NOTE_PREFIX,
@@ -15,6 +16,7 @@ from reachy_mini_deeplit.deeplit_robotics.vision_scene import (
     personality_sees,
     set_scene_source,
 )
+from reachy_mini_deeplit.deeplit_robotics.live_vision_tool import LiveVision
 
 
 class FakeItems:
@@ -97,3 +99,16 @@ def test_live_vision_is_ticked_in_tools_but_never_offered_to_the_model(monkeypat
         assert not personality_sees(), "not ticked for this personality"
     finally:
         set_scene_source(None)
+
+
+def test_the_live_vision_entry_is_in_the_tools_section_from_the_extension() -> None:
+    """Pollen's Tools catalog lists it and the tool loader finds it in deeplit_robotics/, not in Pollen's tools/."""
+    assert {
+        "id": LIVE_VISION_TOOL,
+        "kind": "shared",
+        "source": "Built-in",
+        "description": "",
+    } in available_tool_catalog()
+    classes = core_tools._load_enabled_tools([LIVE_VISION_TOOL], set())
+    assert [cls.name for cls in classes] == [LIVE_VISION_TOOL]
+    assert classes[0].__module__ == "reachy_mini_deeplit.deeplit_robotics.live_vision_tool"

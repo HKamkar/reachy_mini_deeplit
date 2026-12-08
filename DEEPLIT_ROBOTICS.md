@@ -197,7 +197,8 @@ becomes `reachy_mini_deeplit`. The rename is done by script, and Deeplit Robotic
   `huggingface_realtime.py` (`_on_event`, `_on_session_open`, `_on_user_transcript`, `_wire_audio`,
   `_queue_reply_audio`, `_follows_up`, `GREETING_RESPONSE_CREATE`), `main.py` (`handler_class()`), `console.py`
   (`register_deeplit_robotics_methods`), `config.py` (asks the modes table), `settings_store.py`, `prompts.py`, the
-  `remember` / `forget` tools, and on the page `main.js`, `index.html`, `settings.js` and `conversation-panel.js`.
+  `remember` / `forget` tools, the tool loader and Tools catalog (`tools/core_tools.py`, `personality.py`: Deeplit
+  Robotics' own tools, listed in `deeplit_robotics/extension_tools.py`), and on the page `main.js`, `index.html`, `settings.js` and `conversation-panel.js`.
   Pollen's own tests pass unchanged.
 - **A new backend** is one entry in `deeplit_robotics/modes.py`.
 - **Pollen's updates:** `.venv/bin/python scripts/update_pollen.py` (or a tag of Pollen's) renames Pollen's new version
