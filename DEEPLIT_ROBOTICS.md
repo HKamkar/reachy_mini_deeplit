@@ -174,8 +174,14 @@ default and needs the camera switched on.
 - **The Vision page** shows what the robot sees now (the line the language model will read), each person and object
   with its direction, the time each model takes and the share of a core. **Download debug log** gives what the
   models found in each frame of the last half hour, as directions and scores: no pictures.
-- **Not yet.** The conversation does not get the scene yet, and the robot does not glance at people who come in;
-  both come next.
+- **What the personality knows.** Tick **live_vision** in a personality's Tools to let it see: a passive ability,
+  never a tool the model calls. Then, when you start speaking and the scene has changed, the conversation gets one
+  short system note, "What your camera sees now: In view: a person (ahead close, looking at you), a laptop (20° left
+  low)", replacing the previous one, and the prompt tells the model what the note is (never read it out, it can be
+  wrong). No reply is asked for, and the note is never saved with the conversation. It works in every mode, and is
+  Deeplit Robotics voice's only way to see: DeepSeek reads text only. The **camera** tool stays the active way to
+  look: a photo, for models that read pictures.
+- **Not yet.** The robot does not glance at people who come in; that comes next.
 - **Private.** The vision package is Deeplit Robotics' private code: the release adds it, with its model, to the
   private Hugging Face Space only. A copy of the app without it shows Live vision as not installed.
 

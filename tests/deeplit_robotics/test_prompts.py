@@ -5,13 +5,15 @@ from pathlib import Path
 import pytest
 
 import reachy_mini_deeplit.prompts as prompts_mod
+import reachy_mini_deeplit.deeplit_robotics.vision_scene as vision_scene
 from reachy_mini_deeplit.config import DEFAULT_PROFILES_DIRECTORY, config
 from reachy_mini_deeplit.memory import add_memory_fact
 from reachy_mini_deeplit.profile_store import read_profile_from_directory
 from reachy_mini_deeplit.deeplit_robotics.modes import MOVE_ONLY_WHEN_ASKED, AZURE_CHARACTER_FRAME
 from reachy_mini_deeplit.deeplit_robotics.memory import HOUSEHOLD_SCOPE, memory_dir
-from reachy_mini_deeplit.deeplit_robotics.prompts import PEOPLE_RULE
+from reachy_mini_deeplit.deeplit_robotics.prompts import PEOPLE_RULE, SEEING_RULE
 from reachy_mini_deeplit.deeplit_robotics.settings import settings
+from reachy_mini_deeplit.deeplit_robotics.vision_scene import LIVE_VISION_TOOL, set_scene_source
 from reachy_mini_deeplit.deeplit_robotics.conversation_store import Turn, append_turn, save_folded_summary
 
 
@@ -115,3 +117,16 @@ def test_deeplit_voice_tells_the_model_to_move_only_when_asked(
     if has_rule:
         assert instructions.index("German") < instructions.index(PEOPLE_RULE)
         assert instructions.endswith(f"{PEOPLE_RULE}\n\n{MOVE_ONLY_WHEN_ASKED}")
+
+
+def test_the_seeing_rule_is_there_only_while_the_personality_sees(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With Live vision running and ticked in the Tools, the prompt explains the scene note; otherwise it is absent."""
+    monkeypatch.setattr(vision_scene, "get_tools", lambda: {LIVE_VISION_TOOL: object()})
+    assert SEEING_RULE not in prompts_mod.get_session_instructions(instance_path=tmp_path)
+    set_scene_source(lambda: "In view: a person (ahead).")
+    try:
+        assert SEEING_RULE in prompts_mod.get_session_instructions(instance_path=tmp_path)
+    finally:
+        set_scene_source(None)

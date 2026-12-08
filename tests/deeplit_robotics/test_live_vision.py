@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 import reachy_mini_deeplit.deeplit_robotics.live_vision as live_vision
 from reachy_mini_deeplit.deeplit_robotics.settings import DEEPLIT_ROBOTICS_SETTINGS_FILENAME, settings
+from reachy_mini_deeplit.deeplit_robotics.vision_scene import seeing, current_scene
 from reachy_mini_deeplit.deeplit_robotics.live_vision_routes import LOG_PATH, register_live_vision_methods
 
 
@@ -150,6 +151,7 @@ def test_the_thread_feeds_frames_and_reports_what_it_sees() -> None:
     status = feed.status()
     assert status["state"] == "off"
     assert status["line"] is None, "a stopped feed forgets what it saw"
+    assert current_scene() is None and not seeing(), "a stopped feed gives the conversation nothing"
     assert status["yolo_frames"] >= 2 and status["face_frames"] >= 4
     assert set(status["median_ms"]) >= {"grab", "faces", "yolo_640"}
     lines = [json.loads(line) for line in feed.debug_log().splitlines()]
@@ -165,6 +167,7 @@ def test_idle_and_running_states() -> None:
     feed.start()
     _wait(lambda: feed.status()["state"] == "running")
     assert feed.status()["line"] == "In view: a person (ahead)."
+    assert seeing() and current_scene() == "In view: a person (ahead).", "the conversation gets the line"
     feed.stop()
     assert engine.contexts[0] == {"conversation": False}
 
@@ -243,7 +246,19 @@ async def test_the_switch_is_saved_and_starts_and_stops_the_thread(tmp_path: Pat
     engine = FakeEngine()
     feed = _feed(FakeRobot(), engine)
     app = FastAPI()
-    register_live_vision_methods(rpc, instance_path=tmp_path, feed=feed, settings_app=app)  # type: ignore[arg-type]
+    refreshed: list[bool] = []
+
+    async def refresh() -> bool:
+        refreshed.append(True)
+        return True
+
+    register_live_vision_methods(
+        rpc,  # type: ignore[arg-type]
+        instance_path=tmp_path,
+        feed=feed,
+        settings_app=app,
+        refresh_instructions=refresh,
+    )
     assert (await rpc.methods["live_vision.config"]({}))["enabled"] is False
 
     turned_on = await rpc.methods["live_vision.set_config"]({"enabled": True})
@@ -257,6 +272,7 @@ async def test_the_switch_is_saved_and_starts_and_stops_the_thread(tmp_path: Pat
 
     turned_off = await rpc.methods["live_vision.set_config"]({"enabled": False})
     assert turned_off["enabled"] is False and turned_off["state"] == "off"
+    assert refreshed == [True, True], "the prompt follows the switch at once"
 
 
 @pytest.mark.asyncio
@@ -265,6 +281,16 @@ async def test_a_saved_switch_starts_the_thread_with_the_app(tmp_path: Path, mon
     monkeypatch.setattr(settings, "live_vision", True)
     engine = FakeEngine()
     feed = _feed(FakeRobot(), engine)
-    register_live_vision_methods(FakeRpc(), instance_path=tmp_path, feed=feed, settings_app=None)  # type: ignore[arg-type]
+    register_live_vision_methods(
+        FakeRpc(),  # type: ignore[arg-type]
+        instance_path=tmp_path,
+        feed=feed,
+        settings_app=None,
+        refresh_instructions=lambda: _true(),
+    )
     _wait(lambda: len(engine.calls) >= 1)
     feed.stop()
+
+
+async def _true() -> bool:
+    return True

@@ -10,6 +10,7 @@ import logging
 import datetime
 from typing import Any
 from pathlib import Path
+from collections.abc import Callable, Awaitable
 
 from fastapi import FastAPI
 from fastapi.responses import Response
@@ -27,7 +28,12 @@ LOG_PATH = "/deeplit_robotics/live_vision.jsonl"
 
 
 def register_live_vision_methods(
-    rpc: JsonRpcServer, *, instance_path: str | Path | None, feed: VisionFeed, settings_app: FastAPI | None
+    rpc: JsonRpcServer,
+    *,
+    instance_path: str | Path | None,
+    feed: VisionFeed,
+    settings_app: FastAPI | None,
+    refresh_instructions: Callable[[], Awaitable[bool]],
 ) -> None:
     """Register live_vision.* methods and the debug log's address, and start the feed if Live vision is on."""
     if settings.live_vision:
@@ -42,6 +48,8 @@ def register_live_vision_methods(
             raise JsonRpcError("enabled must be a boolean", reason="invalid_params", code=-32602)
         await asyncio.to_thread(save_settings, instance_path, live_vision=enabled)
         await asyncio.to_thread(feed.start if enabled else feed.stop)
+        # The prompt says whether the robot can see: the live session gets it at once.
+        await refresh_instructions()
         logger.info("Live vision %s over /rpc", "on" if enabled else "off")
         return {"enabled": settings.live_vision, **feed.status()}
 
