@@ -7,6 +7,13 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.6.0 (2026-12-08)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- Safe motion: every pose goes through a motion guard before it reaches the motors: guardrails on head pitch, roll, height and turn, each head motor kept inside its range, speed and acceleration limits, and face tracking and the speech sway computed in the app inside the same limits (no more snaps). Why and how: MOTION.md
+
+
 ## 1.5.2 (2026-12-08)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
