@@ -7,6 +7,13 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.5.1 (2026-12-08)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
+
+- Safe speeds: a speed guard limits every move, so no more snapping dances or jerky emotions. Live vision: the debug log also opens in a browser (Open in browser, for the Reachy Mini app's window), and records where the camera looked. The robot sees in conversation: tick live_vision in a personality's Tools to give it a note of what the camera sees before each of your turns (passive, works in every mode)
+
+
 ## 1.5.0 (2026-12-08)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
