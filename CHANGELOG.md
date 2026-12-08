@@ -7,6 +7,13 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.7.0 (2026-12-08)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.1 (commit 2679150).
+
+- Motion is Pollen's own again: the speed guard is removed. The Azure OpenAI realtime mode is removed; a robot saved on it starts on Pollen's servers (Deeplit Robotics voice and services stay). Built on Pollen's 1.3.1, which loads the gesture model before the conversation starts. The robot glances at a person who comes in (Live vision; a switch on the Vision page).
+
+
 ## 1.6.1 (2026-12-08)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.0 (commit 46482a3).
