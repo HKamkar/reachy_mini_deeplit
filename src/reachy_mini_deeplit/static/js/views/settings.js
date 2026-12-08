@@ -165,7 +165,6 @@ function buildConnectionSection({ onSaved } = {}) {
           payload.hf_port = Number.parseInt(hfPortInput.value, 10);
         }
       }
-      form.dispatchEvent(new CustomEvent("connection:payload", { detail: payload }));
       const result = await saveBackendConfig(payload);
       status.textContent =
         result?.message || (result?.requires_restart ? "Saved. Restart the app to apply." : "Saved.");

@@ -3,7 +3,6 @@
 Deeplit Robotics' additions to Pollen Robotics' [Reachy Mini conversation app](https://github.com/pollen-robotics/reachy_mini_conversation_app).
 Everything in [README.md](README.md) holds; this file describes what Deeplit Robotics adds:
 
-- [Azure OpenAI realtime](#azure-openai-realtime): a backend on your own Azure OpenAI resource, with 30 languages.
 - [Deeplit Robotics voice](#deeplit-robotics-voice): Deeplit Robotics' own speech server, every model in it changeable.
 - [Memory](#memory): each personality remembers on its own, with household facts they all share, and its conversation.
 - [Telling voices apart](#telling-voices-apart): with 2 or 3 people in the room, the robot knows who said what.
@@ -15,58 +14,16 @@ The app installs on the robot as its own app, next to Pollen's (package `reachy_
 
 ## Settings
 
-Choose the backend in **Settings → Connection**; the Azure OpenAI, Deeplit Robotics services and Speakers settings are
+Choose the backend in **Settings → Connection**; the Deeplit Robotics services and Speakers settings are
 saved in the instance directory's `deeplit_robotics.json`, readable by its owner only, and the page never shows a key
 again (leave a key field empty to keep it). The `.env` gives starting values; what is saved in Settings wins.
 
 | Variable | Description |
 |---|---|
-| `HF_REALTIME_CONNECTION_MODE` | Besides Pollen's `deployed` and `local`: `azure` ([Azure OpenAI realtime](#azure-openai-realtime)) or `deeplit` ([Deeplit Robotics voice](#deeplit-robotics-voice)). |
-| `AZURE_OPENAI_ENDPOINT` | Azure OpenAI resource endpoint, such as `https://<resource>.openai.azure.com`. |
-| `AZURE_OPENAI_API_KEY` | Key 1 or Key 2 of that resource. |
-| `AZURE_OPENAI_REALTIME_DEPLOYMENT` | The realtime model deployment, such as `gpt-realtime-2.1-mini`. |
+| `HF_REALTIME_CONNECTION_MODE` | Besides Pollen's `deployed` and `local`: `deeplit` ([Deeplit Robotics voice](#deeplit-robotics-voice)). The `azure` mode of versions up to 1.6 is gone; a robot saved on it starts on Pollen's servers. |
 | `DEEPLIT_SERVICES_URL` | The Deeplit Robotics services address: one address for all of Deeplit Robotics' cloud services. |
 | `DEEPLIT_SERVICES_API_KEY` | Its API key. |
 | `REACHY_MINI_INSTANCE_PATH` | As in Pollen's app, but the default folder is `deeplit` (`~/.config/reachy_mini/deeplit`), readable by its owner only, so the two apps never share data. |
-
-## Azure OpenAI realtime
-
-The `azure` mode replaces the Hugging Face backend with a speech-to-speech model on your own Azure OpenAI resource, such
-as `gpt-realtime-2.1` or `gpt-realtime-2.1-mini`. One model listens, thinks and answers in audio, with no text step in
-between. Personalities, tools, memory, gestures and motion work as with the Hugging Face backend.
-
-- **Set it up** in **Settings → Connection**: choose **Azure OpenAI** and enter the endpoint, the deployment name and a
-  key (Key 1 or Key 2 under the resource's **Keys and Endpoint** in the Azure portal). Or in the `.env`:
-
-  ```env
-  HF_REALTIME_CONNECTION_MODE=azure
-  AZURE_OPENAI_ENDPOINT=https://<resource>.openai.azure.com
-  AZURE_OPENAI_API_KEY=<key>
-  AZURE_OPENAI_REALTIME_DEPLOYMENT=gpt-realtime-2.1-mini
-  ```
-- **Personalities.** The personality prompts are Pollen's, unchanged. gpt-realtime reads them too literally: its replies
-  ran 2–4 times longer than Pollen's model gives, and it used every habit of a character in every reply. On Azure the
-  app therefore puts a short frame before the character: stay in character, about one sentence, habits now and then, a
-  reminder at most once. In an English test of five personalities this brought replies to 17–20 words, against 6–19
-  from Pollen's model and 20–42 without the frame.
-- **Voices.** Azure realtime speaks only OpenAI's voices: `alloy`, `ash`, `ballad`, `cedar` (default), `coral`, `echo`,
-  `marin`, `sage`, `shimmer`, `verse`. A personality that names a Hugging Face voice such as `Aiden` falls back to
-  `cedar` in this mode.
-- **Audio.** Azure takes and sends 24 kHz PCM; the app converts to and from the robot's 16 kHz with
-  [soxr](https://github.com/dofuuz/python-soxr).
-- **Languages.** 30, among them Persian (فارسی), Dutch, Arabic, Turkish, Hindi and Urdu; right-to-left transcripts read
-  right to left. Any other ISO 639-1 code can be set with `REALTIME_TRANSCRIPTION_LANGUAGE`. With `auto`, the model
-  follows the language you speak.
-- **What you said, as text.** The realtime model writes it down: after each of your turns the app asks it, in a side
-  request on the same session, for your words in the language and script you spoke; no separate transcription model.
-  In Farsi tests it got the words right in 8 of 9 turns, where `whisper-1` and `gpt-realtime-whisper` garbled words.
-  It costs about 100 output tokens a turn.
-- **Interrupting.** Azure writes a whole reply in about a second, long before the robot has said it. When you talk over
-  the robot, the app stops the playback and cuts the model's copy of the reply down to what was played, so the model
-  knows where you stopped it.
-- **Long talks.** Azure ends every session after 60 minutes. A session that ran a minute or more reopens at once, with
-  the personality's last turns and no new greeting; otherwise the app tries again every 5 seconds, without giving up.
-- **Cost.** Azure bills each conversation per token; the Hugging Face server is free.
 
 ## Deeplit Robotics voice
 
@@ -80,7 +37,7 @@ per hour than a realtime model. Personalities, tools, memory, gestures and motio
   address and key; the server has no login of its own and is reached only through that address (`/v1/realtime`). Or
   in the `.env`: `HF_REALTIME_CONNECTION_MODE=deeplit` with `DEEPLIT_SERVICES_URL` and `DEEPLIT_SERVICES_API_KEY`.
 - **Languages.** The same ten as the Hugging Face mode: English, French, Spanish, German, Italian, Portuguese, Russian,
-  Chinese, Japanese and Korean. With `auto` the server finds the language you speak. Farsi is offered only on Azure.
+  Chinese, Japanese and Korean. With `auto` the server finds the language you speak.
 - **Restarts.** When the server is redeployed, the app tries again every 5 seconds until it is back.
 - **Calmer than it would be.** The server sends a reply sentence by sentence, where Pollen's sends it whole, so only
   each reply's first sentence goes to the gesture model: at most one gesture a reply, as on Pollen's servers. The
@@ -107,17 +64,6 @@ daemon locally, without that stream.
 - **On a phone**, "Add to Home Screen" gives it an icon (Reachy's head) and opens it full screen on an iPhone. Android
   opens it from the icon in the browser: Chrome installs full-screen apps only from https pages.
 
-## Safe speeds
-
-Some of Pollen's recorded emotions and dances command speeds no motor can follow, so the robot jumped (measured at
-100 Hz: the dance grid_snap turns the head at 4,000 deg/s, jackson_square 2,169, yeah_nod 1,500, chicken_peck
-shifts it at 2,000 mm/s, the emotion dying1 760 deg/s; the median of the 107 moves is 119 deg/s). The speed guard
-(`deeplit_robotics/speed_guard.py`, one hook in Pollen's `main.py`) sits where Pollen's movement loop sends every
-target to the motors and limits how far each may move from the last: head turn 180 deg/s, head shift 300 mm/s, body
-turn 120 deg/s, antennas 600 deg/s. Every source is covered (dances, emotions, speech gestures, idle moves, tools);
-gentle moves are unchanged. In the simulator the guarded dances and emotions moved no faster than a steady turn at
-those limits.
-
 ## Memory
 
 Each personality, built-in, made in the app or started by an accessory, remembers on its own. Everything is stored in
@@ -131,8 +77,8 @@ uploaded. It works with every backend.
   household's and its own, newest first, up to about 6,000 characters.
 - **Conversations.** Each finished turn is saved to `conversations/<name>.jsonl`, capped at 600 characters. When a
   personality's session opens it gets its last 30 turns (up to 4,000 characters) and a summary of older ones,
-  `conversations/<name>.summary.json`. The summary is written by the Azure deployment: with another backend the last
-  turns are replayed and older ones wait for the next time Azure is used. The opening greeting is not saved.
+  `conversations/<name>.summary.json`. Only the Azure OpenAI realtime mode (up to 1.6) wrote summaries; one already
+  written is still given, and older turns are no longer folded into it. The opening greeting is not saved.
 - **The Memory page** (header button **Memory**) shows each personality's and the household's facts: move a fact
   between a personality and the household, remove it, clear a list, or forget a personality's conversation. Deleting a
   personality deletes its memory too.
@@ -160,9 +106,7 @@ what. It does not know who anyone is yet: no names and no enrolment. All of it i
   turns with their result, closeness, lead and length of speech, to set the thresholds for a room.
 - **What the model hears.** A short system note after the user's words: "Speaker 2 is speaking." (with "a voice not
   heard before" the first time). The prompt tells it to keep people apart and never call anyone by a number.
-- **Azure** waits for the voice before it replies (about 0.25 s later than without); if the service does not answer
-  within 1.5 s, the reply goes ahead without a number. **Hugging Face** replies at once; the note counts for the next
-  turns.
+- **The robot replies at once**; the note counts for the next turns.
 - **Privacy.** The service keeps nothing and logs no audio. The app keeps the voice prints in memory only and forgets
   them when it restarts, on **Start over**, or after 30 minutes without speech.
 - **Settings.** **Settings → Deeplit Robotics services** holds one address and one key for all of Deeplit Robotics'

@@ -1,7 +1,7 @@
 """Each personality's conversation as the realtime sessions save it, replay it and fold it into a summary.
 
 Turns are stored by ``conversation_store``. A new session gets its personality's last turns, so it carries on where
-the last one left off. Where a summary writer is given (Azure: the realtime model on a side connection), older turns
+the last one left off. Where a summary writer is given (Azure realtime gave one up to 1.6; none does now), older turns
 are folded into the personality's summary, which the instructions carry.
 """
 

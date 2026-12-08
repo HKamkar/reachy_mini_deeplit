@@ -14,7 +14,7 @@ tags:
 
 # Reachy Mini Deeplit Robotics
 
-Deeplit Robotics' conversation app for the Reachy Mini robot, built on Pollen Robotics' [Reachy Mini conversation app](https://github.com/pollen-robotics/reachy_mini_conversation_app). It adds an Azure OpenAI realtime backend, Deeplit Robotics' own speech server, memory for each personality and telling voices apart: see [DEEPLIT_ROBOTICS.md](DEEPLIT_ROBOTICS.md), and [CHANGELOG.md](CHANGELOG.md) for each version. The rest of this page is Pollen's.
+Deeplit Robotics' conversation app for the Reachy Mini robot, built on Pollen Robotics' [Reachy Mini conversation app](https://github.com/pollen-robotics/reachy_mini_conversation_app). It adds Deeplit Robotics' own speech server, memory for each personality, telling voices apart and live vision: see [DEEPLIT_ROBOTICS.md](DEEPLIT_ROBOTICS.md), and [CHANGELOG.md](CHANGELOG.md) for each version. The rest of this page is Pollen's.
 
 Conversational app for the Reachy Mini robot combining realtime voice, vision, personality-aware tools, and choreographed motion.
 

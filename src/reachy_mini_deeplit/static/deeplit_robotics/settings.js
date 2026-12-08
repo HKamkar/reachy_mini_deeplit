@@ -1,8 +1,8 @@
 /**
- * Deeplit Robotics' parts of Pollen's Settings view: two more connection modes, its own services, and the switch that
+ * Deeplit Robotics' parts of Pollen's Settings view: one more connection mode, its own services, and the switch that
  * starts the app with the robot.
- * Pollen's connection form tells them about itself with two events: `connection:payload` (detail: the
- * backend.config payload, before it is sent) and `connection:status` (detail: the conversation.status payload).
+ * Pollen's connection form tells them its status with the event `connection:status` (detail: the conversation.status
+ * payload).
  */
 
 import { describeError } from "../js/api.js";
@@ -10,15 +10,8 @@ import { h } from "../js/ui.js";
 import { checkServices, getServicesConfig, getStartupConfig, setServicesConfig, setStartupEnabled } from "./api.js";
 import { setStatus } from "./ui.js";
 
-const AZURE_MODE = "azure";
-
 // Pollen's view shows an option's data-hint for a mode it has no hint of its own for.
 const CONNECTION_MODES = Object.freeze([
-  {
-    value: AZURE_MODE,
-    label: "Azure OpenAI",
-    hint: "Uses your own Azure OpenAI realtime deployment. The key stays on the robot and is never shown again.",
-  },
   {
     value: "deeplit",
     label: "Deeplit Robotics voice",
@@ -37,73 +30,11 @@ function connectionForm(view) {
   return { modeSelect, form: modeSelect.form };
 }
 
-/** Azure OpenAI and Deeplit Robotics voice, with the Azure fields. */
+/** Deeplit Robotics voice, shown by its name in Pollen's status list. */
 export function addConnectionModes(view) {
   const { modeSelect, form } = connectionForm(view);
-  const localFields = form.querySelector('[data-role="hf-local-fields"]');
-  if (!localFields) throw new Error('[data-role="hf-local-fields"] not found');
-
   modeSelect.append(...CONNECTION_MODES.map(({ value, label, hint }) => h("option", { value, dataset: { hint } }, label)));
-  const endpointInput = h("input", {
-    type: "url",
-    name: "azure_endpoint",
-    autocomplete: "off",
-    spellcheck: "false",
-    placeholder: "https://your-resource.openai.azure.com",
-    class: "settings-input",
-  });
-  const deploymentInput = h("input", {
-    type: "text",
-    name: "azure_deployment",
-    autocomplete: "off",
-    spellcheck: "false",
-    placeholder: "gpt-realtime-2.1-mini",
-    class: "settings-input",
-  });
-  const keyInput = h("input", {
-    type: "password",
-    name: "azure_api_key",
-    autocomplete: "new-password",
-    class: "settings-input",
-  });
-  const azureFields = h(
-    "div",
-    { class: "settings-form", "data-role": "azure-fields" },
-    h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "Endpoint"), endpointInput),
-    h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "Deployment"), deploymentInput),
-    h("label", { class: "settings-field" }, h("span", { class: "settings-label" }, "API key"), keyInput)
-  );
-  localFields.after(azureFields);
-  let hasSavedKey = false;
-
-  function syncAzureFields() {
-    const isAzure = modeSelect.value === AZURE_MODE;
-    azureFields.style.display = isAzure ? "" : "none";
-    // Pollen's form is aria-busy while it saves.
-    for (const input of [endpointInput, deploymentInput, keyInput]) {
-      input.disabled = !isAzure || form.hasAttribute("aria-busy");
-    }
-    endpointInput.required = isAzure;
-    deploymentInput.required = isAzure;
-    // A saved key is kept when the field stays empty, so it is only required the first time.
-    keyInput.required = isAzure && !hasSavedKey;
-    keyInput.placeholder = keyPlaceholder(hasSavedKey, "Key 1 or Key 2 from the Azure portal");
-  }
-
-  modeSelect.addEventListener("change", syncAzureFields);
-  new MutationObserver(syncAzureFields).observe(form, { attributeFilter: ["aria-busy"] });
-  form.addEventListener("connection:payload", ({ detail: payload }) => {
-    if (payload.hf_mode !== AZURE_MODE) return;
-    payload.azure_endpoint = endpointInput.value.trim();
-    payload.azure_deployment = deploymentInput.value.trim();
-    if (keyInput.value.trim()) payload.azure_api_key = keyInput.value.trim();
-  });
   form.addEventListener("connection:status", ({ detail: status }) => {
-    if (status?.azure_endpoint) endpointInput.value = status.azure_endpoint;
-    if (status?.azure_deployment) deploymentInput.value = status.azure_deployment;
-    hasSavedKey = Boolean(status?.has_azure_api_key);
-    keyInput.value = "";
-    syncAzureFields();
     // Pollen's status list, rendered just before, shows the raw value of a mode it has no label for.
     const mode = CONNECTION_MODES.find(({ value }) => value === status?.hf_connection_mode);
     if (!mode) return;
@@ -111,7 +42,6 @@ export function addConnectionModes(view) {
       if (cell.textContent === mode.value) cell.textContent = mode.label;
     }
   });
-  syncAzureFields();
 }
 
 /** One address and one key for all of Deeplit's cloud services, after the connection section; and the version. */

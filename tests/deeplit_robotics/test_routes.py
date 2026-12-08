@@ -1,6 +1,5 @@
 """Deeplit Robotics' JSON-RPC methods in the console, and its wrappers around Pollen's."""
 
-import json
 from types import SimpleNamespace
 from typing import Any
 from pathlib import Path
@@ -31,7 +30,6 @@ def _console(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(config, "INSTANCE_PATH", tmp_path)
     monkeypatch.delenv("HF_REALTIME_CONNECTION_MODE", raising=False)
     monkeypatch.delenv("DEEPLIT_VOICE_WS_URL", raising=False)
-    settings.azure_endpoint = settings.azure_api_key = settings.azure_deployment = None
     settings.services_url = settings.services_api_key = None
 
 
@@ -50,97 +48,20 @@ def _rpc_call(app: FastAPI, method: str, params: Any = None) -> dict[str, Any]:
         return response
 
 
-def test_status_tells_the_version_and_the_azure_settings_but_never_the_key(tmp_path: Path) -> None:
-    """The page reads app_version and the Azure fields from conversation.status, added to Pollen's by a wrapper."""
-    settings.azure_endpoint, settings.azure_api_key = "https://robot.openai.azure.com", "azure-secret"
-
+def test_status_tells_the_version(tmp_path: Path) -> None:
+    """The page reads app_version from conversation.status, added to Pollen's by a wrapper; nothing of Azure's."""
     status = _rpc_call(_settings_page(tmp_path), "conversation.status")["result"]
 
     assert status["app_version"] == routes.APP_VERSION
-    assert (status["azure_endpoint"], status["azure_deployment"], status["has_azure_api_key"]) == (
-        "https://robot.openai.azure.com",
-        None,
-        True,
-    )
     assert status["backend"] == "huggingface"  # Pollen's
-    assert "azure-secret" not in json.dumps(status)
+    assert not [key for key in status if "azure" in key]
 
 
-def test_backend_config_saves_azure_mode_once_its_settings_are_in_the_env(tmp_path: Path) -> None:
-    """Choosing Azure OpenAI in the page saves the mode; the key stays where it is."""
-    settings.azure_endpoint, settings.azure_api_key = "https://robot.openai.azure.com", "azure-secret"
-    settings.azure_deployment = "gpt-realtime-2.1"
+def test_backend_config_refuses_the_removed_azure_mode(tmp_path: Path) -> None:
+    """Azure OpenAI realtime was removed in 1.7: choosing it is refused and nothing is saved."""
+    response = _rpc_call(_settings_page(tmp_path), "backend.config", {"hf_mode": "azure"})
 
-    data = _rpc_call(_settings_page(tmp_path), "backend.config", {"hf_mode": "azure"})["result"]
-
-    assert (data["ok"], data["hf_connection_mode"], data["has_hf_connection"]) == (True, "azure", True)
-    assert "azure-secret" not in json.dumps(data)
-    assert read_settings(tmp_path).hf_connection_mode == "azure"
-
-
-def test_backend_config_saves_azure_settings_typed_in_the_page(tmp_path: Path) -> None:
-    """On a robot installed from the desktop app, the page is where the endpoint, deployment and key are set."""
-    app = _settings_page(tmp_path)
-
-    data = _rpc_call(
-        app,
-        "backend.config",
-        {
-            "hf_mode": "azure",
-            "azure_endpoint": " https://robot.openai.azure.com ",
-            "azure_deployment": "gpt-realtime-2.1-mini",
-            "azure_api_key": "azure-secret",
-        },
-    )["result"]
-
-    assert (data["hf_connection_mode"], data["has_hf_connection"], data["has_azure_api_key"]) == ("azure", True, True)
-    assert (data["azure_endpoint"], data["azure_deployment"]) == (
-        "https://robot.openai.azure.com",
-        "gpt-realtime-2.1-mini",
-    )
-    assert "azure-secret" not in json.dumps(data)
-    stored = json.loads((tmp_path / DEEPLIT_ROBOTICS_SETTINGS_FILENAME).read_text())
-    assert (stored["azure_endpoint"], stored["azure_deployment"], stored["azure_api_key"]) == (
-        "https://robot.openai.azure.com",
-        "gpt-realtime-2.1-mini",
-        "azure-secret",
-    )
-    assert "azure_api_key" not in (tmp_path / "settings.json").read_text()
-    assert settings.azure_api_key == "azure-secret"
-
-
-def test_backend_config_keeps_the_saved_azure_key_when_the_field_is_left_empty(tmp_path: Path) -> None:
-    """Changing the deployment later must not require typing the key again."""
-    app = _settings_page(tmp_path)
-    first = {"hf_mode": "azure", "azure_endpoint": "https://robot.openai.azure.com", "azure_api_key": "azure-secret"}
-    _rpc_call(app, "backend.config", {**first, "azure_deployment": "gpt-realtime-2.1-mini"})
-
-    data = _rpc_call(
-        app,
-        "backend.config",
-        {"hf_mode": "azure", "azure_endpoint": first["azure_endpoint"], "azure_deployment": "gpt-realtime-2.1"},
-    )["result"]
-
-    assert data["azure_deployment"] == "gpt-realtime-2.1"
-    assert json.loads((tmp_path / DEEPLIT_ROBOTICS_SETTINGS_FILENAME).read_text())["azure_api_key"] == "azure-secret"
-
-
-@pytest.mark.parametrize(
-    ("params", "reason", "message_part"),
-    [
-        ({}, "missing_azure_config", "endpoint, deployment, API key"),
-        ({"azure_endpoint": "https://robot.openai.azure.com"}, "missing_azure_config", "deployment, API key"),
-        ({"azure_endpoint": "http://robot.openai.azure.com"}, "invalid_azure_endpoint", "https://"),
-    ],
-)
-def test_backend_config_rejects_incomplete_azure_settings(
-    tmp_path: Path, params: dict[str, str], reason: str, message_part: str
-) -> None:
-    """The page says what is missing or wrong, and nothing is saved."""
-    error = _rpc_call(_settings_page(tmp_path), "backend.config", {"hf_mode": "azure", **params})["error"]
-
-    assert error["data"]["reason"] == reason
-    assert message_part in error["message"]
+    assert "error" in response
     assert read_settings(tmp_path).hf_connection_mode is None
     assert not (tmp_path / DEEPLIT_ROBOTICS_SETTINGS_FILENAME).exists()
 

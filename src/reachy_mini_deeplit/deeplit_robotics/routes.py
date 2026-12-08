@@ -1,7 +1,7 @@
 """Deeplit Robotics' JSON-RPC methods, added after Pollen's, and its wrappers around three of Pollen's.
 
 The SDK's server keeps one handler per method name: registering a name again replaces Pollen's handler, and a
-wrapper calls the one it replaces. conversation.status gains the version and the Azure fields, backend.config takes
+wrapper calls the one it replaces. conversation.status gains the version, backend.config takes
 Deeplit Robotics' connection modes, and personalities.delete also deletes what the personality remembered and said.
 """
 
@@ -17,7 +17,6 @@ from reachy_mini_deeplit.profile_store import canonical_profile_name
 from reachy_mini_deeplit.settings_store import AppSettings
 from reachy_mini_deeplit.deeplit_robotics.modes import MODES
 from reachy_mini_deeplit.deeplit_robotics.memory import delete_memory_list
-from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.live_vision import VisionFeed
 from reachy_mini_deeplit.deeplit_robotics.memory_routes import register_memory_methods
 from reachy_mini_deeplit.deeplit_robotics.speaker_routes import register_speaker_methods
@@ -61,13 +60,7 @@ def _wrap(rpc: JsonRpcServer, name: str, wrapper: Callable[[RpcMethod, dict[str,
 
 
 def _status() -> dict[str, object]:
-    return {
-        "app_version": APP_VERSION,
-        # The key itself never leaves the robot; the page only learns whether one is saved.
-        "azure_endpoint": settings.azure_endpoint,
-        "azure_deployment": settings.azure_deployment,
-        "has_azure_api_key": bool(settings.azure_api_key),
-    }
+    return {"app_version": APP_VERSION}
 
 
 def register_deeplit_robotics_methods(console: "LocalStream", rpc: JsonRpcServer) -> None:

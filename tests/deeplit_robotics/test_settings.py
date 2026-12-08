@@ -41,10 +41,9 @@ SETTINGS_JSON_1_2 = {
     "speakers_enabled": False,
     "version": 1,
 }
+# The Azure OpenAI realtime mode's, removed in 1.7: Pollen's store drops them with the rest it does not know.
+OLD_AZURE_KEYS = {"azure_api_key", "azure_deployment", "azure_endpoint"}
 EXTENSION_KEYS = {
-    "azure_api_key",
-    "azure_deployment",
-    "azure_endpoint",
     "services_api_key",
     "services_url",
     "speakers_enabled",
@@ -65,8 +64,6 @@ def _keep_config(monkeypatch: pytest.MonkeyPatch) -> None:
         "GESTURES_LEVEL",
     ):
         monkeypatch.setattr(config, name, getattr(config, name))
-    for name in ("AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_REALTIME_DEPLOYMENT"):
-        monkeypatch.setenv(name, "from-the-env")
     for name in ("DEEPLIT_SERVICES_URL", "DEEPLIT_SERVICES_API_KEY", "DEEPLIT_SPEAKERS_ENABLED"):
         monkeypatch.delenv(name, raising=False)
 
@@ -78,7 +75,7 @@ def _write_settings_json_1_2(instance: Path) -> None:
 
 
 def test_the_first_start_moves_the_keys_out_of_settings_json_before_pollen_rewrites_it(tmp_path: Path) -> None:
-    """The Azure key and the services settings survive Pollen's store, which keeps only the fields it knows."""
+    """The services settings survive Pollen's store, which keeps only the fields it knows; the old Azure key goes."""
     _write_settings_json_1_2(tmp_path)
 
     load_settings_into_runtime(tmp_path)
@@ -89,15 +86,17 @@ def test_the_first_start_moves_the_keys_out_of_settings_json_before_pollen_rewri
     moved = json.loads((tmp_path / DEEPLIT_ROBOTICS_SETTINGS_FILENAME).read_text())
     assert moved == {"version": 1, **{key: SETTINGS_JSON_1_2[key] for key in EXTENSION_KEYS}}
     pollens = json.loads((tmp_path / "settings.json").read_text())
-    kept = {key: value for key, value in SETTINGS_JSON_1_2.items() if key not in EXTENSION_KEYS}
-    assert pollens == {**kept, "memory_enabled": False}
-    assert (settings.azure_api_key, settings.azure_deployment, settings.services_url) == (
-        "azure-secret-from-the-page",
-        "gpt-realtime-2.1",
-        "https://services.example.net",
-    )
+    kept = {key: value for key, value in SETTINGS_JSON_1_2.items() if key not in EXTENSION_KEYS | OLD_AZURE_KEYS}
+    assert {key: value for key, value in pollens.items() if key != "hf_connection_mode"} == {
+        **{key: value for key, value in kept.items() if key != "hf_connection_mode"},
+        "memory_enabled": False,
+    }
+    assert "azure-secret-from-the-page" not in (tmp_path / "settings.json").read_text()
+    assert settings.services_url == "https://services.example.net"
     assert settings.speakers_enabled is False
-    assert (config.HF_REALTIME_CONNECTION_MODE, config.REALTIME_TRANSCRIPTION_LANGUAGE) == ("azure", "fa")
+    # The removed mode falls back to Pollen's default; the language stays.
+    assert config.HF_REALTIME_CONNECTION_MODE != "azure"
+    assert config.REALTIME_TRANSCRIPTION_LANGUAGE == "fa"
 
 
 @POSIX_ONLY
@@ -119,21 +118,20 @@ def test_settings_json_without_the_extensions_keys_is_left_alone(tmp_path: Path)
 
     assert not (tmp_path / DEEPLIT_ROBOTICS_SETTINGS_FILENAME).exists()
     assert (tmp_path / "settings.json").read_text() == before
-    assert settings.azure_endpoint == "from-the-env"
 
 
 def test_saved_settings_win_over_the_environment_and_come_back_after_a_restart(tmp_path: Path) -> None:
     """The page's choices are kept; an empty field leaves the saved value."""
-    save_settings(tmp_path, azure_endpoint="https://robot.openai.azure.com", azure_api_key="azure-secret")
-    save_settings(tmp_path, azure_endpoint=None, azure_api_key="", azure_deployment="gpt-realtime-2.1-mini")
-    settings.azure_api_key = settings.azure_endpoint = None
+    save_settings(tmp_path, services_url="https://services.example.net", services_api_key="services-secret")
+    save_settings(tmp_path, services_url=None, services_api_key="", speakers_enabled=False)
+    settings.services_url = settings.services_api_key = None
 
     load_settings(tmp_path)
 
-    assert (settings.azure_endpoint, settings.azure_api_key, settings.azure_deployment) == (
-        "https://robot.openai.azure.com",
-        "azure-secret",
-        "gpt-realtime-2.1-mini",
+    assert (settings.services_url, settings.services_api_key, settings.speakers_enabled) == (
+        "https://services.example.net",
+        "services-secret",
+        False,
     )
     assert read_settings(tmp_path) == AppSettings()  # nothing of it in Pollen's file
 
@@ -146,7 +144,6 @@ def test_each_setting_starts_from_its_environment_variable(monkeypatch: pytest.M
 
     load_settings(tmp_path)
 
-    assert (settings.azure_endpoint, settings.azure_api_key, settings.azure_deployment) == ("from-the-env",) * 3
     assert (settings.services_url, settings.services_api_key) == ("https://services.example.net", "k" * 32)
     assert settings.speakers_enabled is False
 
@@ -154,7 +151,7 @@ def test_each_setting_starts_from_its_environment_variable(monkeypatch: pytest.M
 def test_an_unknown_setting_is_refused(tmp_path: Path) -> None:
     """A typo must not be saved silently."""
     with pytest.raises(TypeError):
-        save_settings(tmp_path, azure_key="x")
+        save_settings(tmp_path, azure_api_key="x")
 
 
 def test_voices_are_told_apart_only_with_the_services_set_up_and_the_switch_on() -> None:

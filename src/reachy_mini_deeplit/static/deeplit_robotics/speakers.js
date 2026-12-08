@@ -68,8 +68,7 @@ export async function mountSpeakersView({ outlet }) {
             { class: "settings-hint" },
             "After each turn the robot sends that turn's sound to Deeplit's voice-print service and groups the " +
               'prints itself: a new voice becomes "Speaker 2", "Speaker 3". The service keeps nothing; the robot ' +
-              "keeps the voices in memory only. On Azure the robot waits for the voice before it answers (a fraction " +
-              "of a second)."
+              "keeps the voices in memory only."
           ),
           servicesHint,
           status

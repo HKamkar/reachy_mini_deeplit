@@ -1,4 +1,4 @@
-"""Deeplit Robotics' part of the session prompt: memory, who is speaking, what the robot sees, a mode's frame."""
+"""Deeplit Robotics' part of the session prompt: memory, who is speaking, what the robot sees, when it may move."""
 
 from pathlib import Path
 
@@ -34,8 +34,7 @@ def session_instructions(character: str, instructions: str, instance_path: str |
     """Return the session prompt from Pollen's: the ``character``, followed in ``instructions`` by its language rule.
 
     What the personality remembers comes first, then the character and the language rule, then the people rule when
-    voices are told apart, the seeing rule when Live vision is on, then the mode's movement rule. A mode with a frame
-    puts it first, and each part under its own heading.
+    voices are told apart, the seeing rule when Live vision is on, then the mode's movement rule.
     """
     remembered = [memory_for_prompt(instance_path)]
     if config.MEMORY_ENABLED:
@@ -49,17 +48,5 @@ def session_instructions(character: str, instructions: str, instance_path: str |
     seeing_rule = SEEING_RULE if personality_sees() else ""
     mode = current_mode()
     movement_rule = mode.movement_rule if mode is not None else ""
-    if mode is not None and mode.character_frame:
-        language_rule = instructions.removeprefix(character).strip()
-        sections = [
-            mode.character_frame,
-            memory_prompt,
-            f"# Character\n{character}",
-            f"# Language\n{language_rule}" if language_rule else "",
-            f"# People\n{people_rule}" if people_rule else "",
-            f"# Seeing\n{seeing_rule}" if seeing_rule else "",
-            f"# Movement\n{movement_rule}" if movement_rule else "",
-        ]
-    else:
-        sections = [memory_prompt, instructions, people_rule, seeing_rule, movement_rule]
+    sections = [memory_prompt, instructions, people_rule, seeing_rule, movement_rule]
     return "\n\n".join(section for section in sections if section)
