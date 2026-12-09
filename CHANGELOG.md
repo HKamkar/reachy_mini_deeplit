@@ -7,6 +7,18 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.8.1 (2026-12-09)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.1 (commit 2679150).
+
+- Text boxes no longer stretch after a visit to the Vision page; Tools is now part of Settings.
+- deeplit® logos for both themes, matching tab and app icons, and a cleaner phone menu.
+- The robot serves the app cached and compressed: a repeat visit moves about 5 kB instead of up to 430 kB.
+- Live vision: when the robot turns its head to look, it holds the turn and says what it sees there.
+- Personalities can have their own signature moves, checked against the robot's limits before they ever play.
+- Private personalities ship only with the private Space; tests and docs no longer go to the robot.
+
+
 ## 1.8.0 (2026-12-08)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.1 (commit 2679150).
