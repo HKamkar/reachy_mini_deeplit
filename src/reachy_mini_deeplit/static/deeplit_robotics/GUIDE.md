@@ -250,7 +250,7 @@ Measured 2026-12-09 on the simulator (4x slower CPU):
 | Talk | 101 kB | 5 kB | 0.32 s | 0.92 s | 12 ms |
 | Personalities | 180 kB | 8 kB | 0.38 s | 1.01 s | 4 ms |
 | Memory | 99 kB | 5 kB* | 0.44 s | 1.16 s | 16 ms |
-| Vision | 118 kB | 6 kB* | 0.30 s | 1.00 s | 68 ms |
+| Vision (1.8.2: gaze, trails) | 121 kB | 6 kB* | 0.34 s | 1.00 s | 76 ms |
 | Settings | 132 kB | 6 kB | 0.30 s | 0.76 s | 51 ms |
 | Accessory | 111 kB | 5 kB | 0.57 s | 0.88 s | 17 ms |
 | Sign-in | 87 kB | 3 kB | 0.45 s | 0.45 s | 36 ms |
