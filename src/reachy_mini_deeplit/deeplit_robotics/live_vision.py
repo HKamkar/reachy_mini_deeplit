@@ -22,7 +22,7 @@ from numpy.typing import NDArray
 
 from reachy_mini import ReachyMini
 from reachy_mini.vision.face_detector import FaceDetector
-from reachy_mini_deeplit.deeplit_robotics.vision_scene import set_scene_source
+from reachy_mini_deeplit.deeplit_robotics.vision_scene import Look, set_scene_source
 
 
 try:
@@ -135,6 +135,7 @@ class VisionFeed:
         self._cpu: deque[tuple[float, float]] = deque()
         self._timings: dict[str, deque[float]] = {}
         self._log: deque[dict[str, object]] = deque(maxlen=LOG_FRAMES)
+        self._look: Look | None = None
 
     def start(self) -> None:
         """Start the thread, unless it runs already or the package is missing; it becomes the conversation's eyes."""
@@ -148,12 +149,16 @@ class VisionFeed:
             self._thread = threading.Thread(target=self._run, daemon=True, name="deeplit-live-vision")
             self._state, self._error = "starting", None
             self._thread.start()
-        set_scene_source(self.scene)
+        set_scene_source(self.scene, self.request_look)
 
     def stop(self) -> None:
         """Stop the thread and drop what it saw (the models go with it)."""
         set_scene_source(None)
         self._stop.set()
+        with self._lock:
+            look, self._look = self._look, None
+        if look is not None:
+            look.finish(None)
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
             thread.join(STOP_WAIT_S)
@@ -175,6 +180,17 @@ class VisionFeed:
                 return None
             line: str = latest.line
             return line
+
+    def request_look(self) -> Look | None:
+        """Start a look at the head's next pose (the latest one wins); None unless the thread is running."""
+        with self._lock:
+            if self._state != "running":
+                return None
+            earlier, self._look = self._look, Look()
+            look = self._look
+        if earlier is not None:
+            earlier.finish(None, superseded=True)
+        return look
 
     def _set_state(self, state: str, error: str | None = None) -> None:
         with self._lock:
@@ -215,7 +231,9 @@ class VisionFeed:
         while self._cpu and now - self._cpu[0][0] > CPU_WINDOW_S:
             self._cpu.popleft()
         conversation = self._seconds_since_activity() < CONVERSATION_IDLE_AFTER_S
-        work = engine.due(now, engine.context(conversation=conversation))
+        look = self._look
+        looking = look is not None and look.due(now)
+        work = engine.due(now, engine.context(conversation=conversation, look=looking))
         if not work.any:
             self._stop.wait(TICK_S)
             return
@@ -234,6 +252,11 @@ class VisionFeed:
         body_yaw = math.degrees(self._robot.get_current_joint_positions()[0][0])
         update = engine.run(work, frame, r_before, r_after, body_yaw, time.monotonic(), grab_seconds=grab_seconds)
         self._record(update, grab_seconds)
+        # Still frames only count: a frame grabbed while the head turned has no yolo result.
+        if looking and look is not None and update.yolo_size is not None and look.seen(grabbed_at, update.line):
+            with self._lock:
+                if self._look is look:
+                    self._look = None
         if self._on_update is not None:
             self._on_update(update)
 

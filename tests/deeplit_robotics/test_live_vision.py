@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import reachy_mini_deeplit.deeplit_robotics.live_vision as live_vision
+from reachy_mini_deeplit.deeplit_robotics import vision_scene
 from reachy_mini_deeplit.deeplit_robotics.settings import DEEPLIT_ROBOTICS_SETTINGS_FILENAME, settings
 from reachy_mini_deeplit.deeplit_robotics.vision_scene import seeing, current_scene
 from reachy_mini_deeplit.deeplit_robotics.live_vision_routes import LOG_PATH, register_live_vision_methods
@@ -147,7 +148,7 @@ def test_the_thread_feeds_frames_and_reports_what_it_sees() -> None:
     feed.stop()
 
     assert engine.calls[0] == {"shape": (720, 1280, 3), "body_yaw": pytest.approx(28.65, abs=0.01)}
-    assert engine.contexts[0] == {"conversation": True}
+    assert engine.contexts[0] == {"conversation": True, "look": False}
     status = feed.status()
     assert status["state"] == "off"
     assert status["line"] is None, "a stopped feed forgets what it saw"
@@ -169,7 +170,7 @@ def test_idle_and_running_states() -> None:
     assert feed.status()["line"] == "In view: a person (ahead)."
     assert seeing() and current_scene() == "In view: a person (ahead).", "the conversation gets the line"
     feed.stop()
-    assert engine.contexts[0] == {"conversation": False}
+    assert engine.contexts[0] == {"conversation": False, "look": False}
 
 
 def test_camera_switched_off_pauses_and_no_frames_says_so() -> None:
@@ -314,3 +315,35 @@ def test_every_update_reaches_the_glances() -> None:
     _wait(lambda: len(heard) >= 2)
     feed.stop()
     assert heard[1].events[0]["kind"] == "appeared"
+
+
+def test_a_look_counts_two_still_frames_grabbed_after_the_pose(monkeypatch: pytest.MonkeyPatch) -> None:
+    """move_head's look: frames at the new pose run as a look, and two yolo frames end it with what they saw."""
+    monkeypatch.setattr(vision_scene, "LOOK_SETTLE_S", 0.0)
+    engine = FakeEngine()
+    feed = _feed(FakeRobot(), engine)
+    assert feed.request_look() is None, "no look before the thread runs"
+    feed.start()
+    _wait(lambda: feed.status()["state"] == "running")
+    look = feed.request_look()
+    assert look is not None
+    time.sleep(0.1)
+    assert look.frames == 0, "frames before the head reaches the pose do not count"
+    look.at_pose()
+    assert look.wait()
+    feed.stop()
+    assert look.complete and look.line == "In view: a person (ahead)." and look.frames == 2
+    assert {"conversation": True, "look": True} in engine.contexts
+
+
+def test_a_new_look_or_a_stop_ends_the_one_pending() -> None:
+    """The latest look wins; stopping Live vision ends a look without a picture."""
+    feed = _feed(FakeRobot(), FakeEngine())
+    feed.start()
+    _wait(lambda: feed.status()["state"] == "running")
+    first = feed.request_look()
+    second = feed.request_look()
+    assert first is not None and second is not None
+    assert first.superseded and first.wait()
+    feed.stop()
+    assert second.wait() and not second.complete and second.line is None

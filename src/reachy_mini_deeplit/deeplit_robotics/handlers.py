@@ -41,6 +41,7 @@ from reachy_mini_deeplit.deeplit_robotics.vision_scene import (
     current_scene,
     callable_tools,
     personality_sees,
+    take_look_follow_up,
 )
 
 
@@ -154,6 +155,9 @@ class DeeplitRoboticsHandler(HuggingFaceRealtimeHandler):
         return super()._wire_audio(audio_frame)
 
     def _follows_up(self, tool: core_tools.Tool) -> bool:
+        # A look reports what the camera saw at the new pose: always spoken, even after "let me look" (look.py).
+        if tool.name == "move_head" and take_look_follow_up():
+            return True
         if (
             tool.name not in SILENT_MOVE_TOOLS
             or self._turn_user_done_at is None
