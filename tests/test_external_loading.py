@@ -10,12 +10,15 @@ import pytest
 
 import reachy_mini_deeplit.config as config_mod
 from reachy_mini_deeplit.profile_store import write_profile
+from reachy_mini_deeplit.deeplit_robotics.extension_tools import EXTENSION_TOOLS
 
 
 def _reload_core_tools() -> ModuleType:
     """Reload core_tools after config object has been patched."""
     for module_name in list(sys.modules):
-        if module_name.startswith(("reachy_mini_deeplit.tools.", "reachy_mini_deeplit._external_tools.")):
+        if module_name.startswith(("reachy_mini_deeplit.tools.", "reachy_mini_deeplit._external_tools.")) or (
+            module_name in EXTENSION_TOOLS.values()
+        ):
             sys.modules.pop(module_name, None)
 
     sys.modules.pop("reachy_mini_deeplit.tools.core_tools", None)

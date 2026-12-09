@@ -26,7 +26,9 @@ SEEING_RULE = (
     '30° left, behind right) and whether someone is looking at you; "out of view" means seen earlier where your '
     "camera no longer looks. Use it when it matters or when asked what you see, and speak of it naturally: never "
     "read the note out, and do not mention notes or live vision unless asked. It can be wrong or miss small things, "
-    "so do not insist on it. With no note, you cannot see anything right now."
+    "so do not insist on it. With no note, you cannot see anything right now. To see somewhere else, call move_head: "
+    "its result says what your camera sees there. Until that result arrives you have not looked, so say at most "
+    '"let me look", never what you see there.'
 )
 
 

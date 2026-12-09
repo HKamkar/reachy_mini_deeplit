@@ -6,9 +6,14 @@ ability, left out of the tools the model can call.
 When the user starts speaking and the scene has changed, the previous note is deleted and the new one added, so the
 conversation holds one note, the latest, before the user's words. No reply is asked for, and the note is never saved
 with the conversation (only user and assistant turns are). The same items work on every backend.
+
+When the model turns the head (move_head, deeplit_robotics/look.py), a ``Look`` asks the thread for fresh frames at
+the new pose, so the tool's result says what the camera sees there.
 """
 
+import time
 import logging
+import threading
 from typing import TYPE_CHECKING
 from collections.abc import Callable
 
@@ -30,13 +35,100 @@ SCENE_NOTE_PREFIX = "What your camera sees now (live vision; it can be wrong): "
 LIVE_VISION_TOOL = "live_vision"
 
 
+# A look: still yolo frames needed at the pose, the wait for the head to settle once there (frames lag the pose),
+# how long the frames may take once there, and how long the turn itself may take (moves queued ahead of it).
+LOOK_FRAMES = 2
+LOOK_SETTLE_S = 0.5
+LOOK_DEADLINE_S = 5.0
+LOOK_REACH_S = 10.0
+
+
+class Look:
+    """One turn to look: the hold move marks the pose, Live vision's thread counts still frames grabbed after it."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        """Wait for the head to reach the pose."""
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._done = threading.Event()
+        self._at_pose: float | None = None
+        self.frames = 0
+        self.line: str | None = None
+        self.complete = False
+        self.superseded = False
+
+    def at_pose(self) -> None:
+        """Mark that the head holds the pose from now (the hold move's first tick)."""
+        with self._lock:
+            if self._at_pose is None:
+                self._at_pose = self._clock()
+
+    def due(self, now: float) -> bool:
+        """Return whether a frame grabbed now counts: the head has held the pose long enough to settle."""
+        with self._lock:
+            return not self._done.is_set() and self._at_pose is not None and now >= self._at_pose + LOOK_SETTLE_S
+
+    def seen(self, grabbed_at: float, line: str) -> bool:
+        """Count one still yolo frame grabbed at ``grabbed_at``; return whether the look is done."""
+        if not self.due(grabbed_at):
+            return False
+        self.frames += 1
+        if self.frames >= LOOK_FRAMES:
+            self.finish(line, complete=True)
+        return self._done.is_set()
+
+    def finish(self, line: str | None, complete: bool = False, superseded: bool = False) -> None:
+        """End the look: with what the camera saw, or not (Live vision stopped, another look took over)."""
+        with self._lock:
+            if self._done.is_set():
+                return
+            self.line, self.complete, self.superseded = line, complete, superseded
+            self._done.set()
+
+    def wait(self) -> bool:
+        """Block until the look ends or its time runs out (a thread, not the event loop); return whether it ended."""
+        reach_by = self._clock() + LOOK_REACH_S
+        while not self._done.is_set():
+            with self._lock:
+                limit = self._at_pose + LOOK_SETTLE_S + LOOK_DEADLINE_S if self._at_pose is not None else reach_by
+            left = limit - self._clock()
+            if left <= 0:
+                return False
+            self._done.wait(min(left, 0.1))
+        return True
+
+
 _scene_source: Callable[[], str | None] | None = None
+_look_source: Callable[[], Look | None] | None = None
+_looks_to_voice = 0
 
 
-def set_scene_source(source: Callable[[], str | None] | None) -> None:
-    """Let Live vision's thread give the conversation its scene line (None when Live vision stops)."""
-    global _scene_source
-    _scene_source = source
+def set_scene_source(
+    source: Callable[[], str | None] | None, look_source: Callable[[], Look | None] | None = None
+) -> None:
+    """Let Live vision's thread give the conversation its scene line and its looks (None when Live vision stops)."""
+    global _scene_source, _look_source
+    _scene_source, _look_source = source, look_source
+
+
+def request_look() -> Look | None:
+    """Ask Live vision for a look at the head's next pose; None when it does not run."""
+    return _look_source() if _look_source is not None else None
+
+
+def look_reported() -> None:
+    """Note that a move_head result carries a look, so it gets a spoken reply."""
+    global _looks_to_voice
+    _looks_to_voice += 1
+
+
+def take_look_follow_up() -> bool:
+    """Return whether a look was reported and not yet voiced, and count it voiced."""
+    global _looks_to_voice
+    if _looks_to_voice <= 0:
+        return False
+    _looks_to_voice -= 1
+    return True
 
 
 def seeing() -> bool:

@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import reachy_mini_deeplit.deeplit_robotics.live_vision as live_vision
+from reachy_mini_deeplit.deeplit_robotics import vision_scene
 from reachy_mini_deeplit.deeplit_robotics.settings import DEEPLIT_ROBOTICS_SETTINGS_FILENAME, settings
 from reachy_mini_deeplit.deeplit_robotics.vision_scene import seeing, current_scene
 from reachy_mini_deeplit.deeplit_robotics.live_vision_routes import LOG_PATH, register_live_vision_methods
@@ -154,7 +155,7 @@ def test_the_thread_feeds_frames_and_reports_what_it_sees() -> None:
     feed.stop()
 
     assert engine.calls[0] == {"shape": (720, 1280, 3), "body_yaw": pytest.approx(28.65, abs=0.01)}
-    assert engine.contexts[0] == {"conversation": True}
+    assert engine.contexts[0] == {"conversation": True, "look": False}
     status = feed.status()
     assert status["state"] == "off"
     assert status["line"] is None, "a stopped feed forgets what it saw"
@@ -177,7 +178,7 @@ def test_idle_and_running_states() -> None:
     assert feed.status()["line"] == "In view: a person (ahead)."
     assert seeing() and current_scene() == "In view: a person (ahead).", "the conversation gets the line"
     feed.stop()
-    assert engine.contexts[0] == {"conversation": False}
+    assert engine.contexts[0] == {"conversation": False, "look": False}
 
 
 def test_camera_off_no_frames_and_a_broken_model_are_states_on_the_page() -> None:
@@ -255,3 +256,22 @@ async def test_the_switch_is_saved_and_starts_and_stops_the_thread(tmp_path: Pat
     turned_off = await rpc.methods["live_vision.set_config"]({"enabled": False})
     assert turned_off["enabled"] is False and turned_off["state"] == "off"
     assert refreshed == [True, True], "the prompt follows the switch at once"
+
+
+def test_a_look_counts_two_still_frames_grabbed_after_the_pose(monkeypatch: pytest.MonkeyPatch) -> None:
+    """move_head's look: frames at the new pose run as a look, and two yolo frames end it with what they saw."""
+    monkeypatch.setattr(vision_scene, "LOOK_SETTLE_S", 0.0)
+    engine = FakeEngine()
+    feed = _feed(FakeRobot(), engine)
+    assert feed.request_look() is None, "no look before the thread runs"
+    feed.start()
+    _wait(lambda: feed.status()["state"] == "running")
+    look = feed.request_look()
+    assert look is not None
+    time.sleep(0.1)
+    assert look.frames == 0, "frames before the head reaches the pose do not count"
+    look.at_pose()
+    assert look.wait()
+    feed.stop()
+    assert look.complete and look.line == "In view: a person (ahead)." and look.frames == 2
+    assert {"conversation": True, "look": True} in engine.contexts
