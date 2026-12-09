@@ -4,11 +4,11 @@
  * No picture leaves the robot: the page gets directions and labels only.
  */
 
-import { h, replace, s, uid, useStyle } from "../core/dom.js";
+import { h, on, replace, s, uid, useStyle } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { call, describeError } from "../core/rpc.js";
 import { ago, avatarFor, personalityName, plural } from "../core/format.js";
-import { button, toggle } from "../ui/controls.js";
+import { button, field as formField, input, toggle } from "../ui/controls.js";
 import { toast } from "../ui/overlay.js";
 import { actions, avatar, chip, empty, facts, notice, pageHeader, row, rows, section, skeleton, split } from "../ui/layout.js";
 
@@ -22,7 +22,19 @@ const TOOL = "live_vision";
 
 /** The field's geometry, in SVG units around the robot at 0,0. */
 const OUTER = 100;
-const RINGS = Object.freeze({ close: 40, mid: 70, far: 100 });
+/** Map units per metre: rings at 1, 2, 3 and 4 m; anyone farther sits at the edge. */
+const METRE = 22;
+const RING_METRES = Object.freeze([1, 2, 3, 4]);
+/** The dashed ring for what has a direction but no distance: things, and people without a face seen lately. */
+const UNKNOWN_RING = 96;
+/** The trails' minute, and how fast the replay plays it (a minute in 15 s). */
+const TRAIL_S = 60;
+const REPLAY_PLAY_MS = 15000;
+/** Two trail points further apart than this are not joined (the person was not seen in between). */
+const TRAIL_JOIN_S = 10;
+/** Fade steps over the minute. */
+const TRAIL_STEPS = 6;
+const MARK_MAX = 200;
 /** Half the camera's view, until the robot says how wide it is (the wedge follows the head). */
 const HALF_VIEW = 50;
 /** How long a glance line stays on the map. */
@@ -74,6 +86,17 @@ function degrees(value) {
   return `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${Math.abs(rounded)}°`;
 }
 
+/** Map radius of a distance in metres. */
+function radiusOf(metres) {
+  return Math.max(18, Math.min(metres * METRE, OUTER - 4));
+}
+
+/** Map point of a direction from the body (plus is left) at a radius. */
+function pointAt(yaw, radius) {
+  const a = (yaw * Math.PI) / 180;
+  return [-Math.sin(a) * radius, -Math.cos(a) * radius];
+}
+
 function capitalize(text) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 }
@@ -85,6 +108,7 @@ export async function mount({ root, signal }) {
   let camera = null;
   let pollTimer = 0;
   let polling = false;
+  let replay = null;
 
   /* Camera */
   const cameraNotice = notice();
@@ -147,12 +171,32 @@ export async function mount({ root, signal }) {
     h("li", {}, h("span", { class: "vision__glyph vision__glyph--thing", "aria-hidden": "true" }), "Thing"),
     h("li", {}, h("span", { class: "vision__glyph vision__glyph--person is-out", "aria-hidden": "true" }), "Out of view"),
     h("li", {}, h("span", { class: "vision__glyph vision__glyph--gaze", "aria-hidden": "true" }), "Where it looks"),
-    h("li", { class: "vision__legend-note" }, "Inner ring close, outer ring far")
+    h("li", {}, h("span", { class: "vision__glyph vision__glyph--trail", "aria-hidden": "true" }), "Last minute"),
+    h(
+      "li",
+      { class: "vision__legend-note" },
+      "Rings 1 m apart. Distance comes from the size of a face, so a child may show a little farther away. Dashed ring: direction only."
+    )
   );
+  /* Replay the last minute: a scrubber under the field, live at the right end. */
+  const replayButton = button("Replay", { icon: "play", size: "sm", onClick: playReplay, disabled: true });
+  const scrub = h("input", {
+    type: "range",
+    class: "vision__scrub",
+    min: "0",
+    max: String(TRAIL_S),
+    step: "1",
+    value: String(TRAIL_S),
+    disabled: true,
+    "aria-label": "Moment of the last minute to show",
+  });
+  const scrubLabel = h("span", { class: "vision__scrub-label", "aria-hidden": "true" }, "Live");
+  const replayBar = h("div", { class: "vision__replay" }, replayButton, scrub, scrubLabel);
   const seesSection = section(
     "What it sees",
     { id: "vision-sees", actions: stateChip },
     field.el,
+    replayBar,
     h("div", { class: "vision__state", role: "status", "aria-live": "polite" }, stateTitle, stateText),
     fieldNotice,
     legend
@@ -190,6 +234,14 @@ export async function mount({ root, signal }) {
     icon("external", { size: 16 }),
     h("span", { class: "btn__label" }, "Open in browser")
   );
+  /* Mark: what is really happening, stamped into the log (ground truth for tuning). */
+  const markInput = input({ placeholder: "3 of us, cooking" });
+  markInput.maxLength = MARK_MAX;
+  const markButton = button("Mark", { icon: "edit", size: "sm", onClick: mark });
+  const markNotice = notice();
+  on(markInput, "keydown", (event) => {
+    if (event.key === "Enter") void mark();
+  }, signal);
   const diagnosticsSection = section(
     "Diagnostics",
     { id: "vision-diagnostics", description: "How hard Live vision works, and its log for tuning the tracker." },
@@ -200,10 +252,15 @@ export async function mount({ root, signal }) {
     h(
       "p",
       { class: "vision__note" },
-      "What the models found in each frame of the last half hour, as directions and scores: no pictures. It is kept in memory only. If the download does nothing (inside the Reachy Mini app), use Open in browser."
+      "What the models found in each frame of the last half hour, as directions and scores, and what happened around them: who spoke when, the robot's moves, looks and glances, and your marks. No pictures and no spoken words; kept in memory only. If the download does nothing (inside the Reachy Mini app), use Open in browser."
     ),
     logCount,
-    actions(downloadButton, browserLink)
+    actions(downloadButton, browserLink),
+    formField("Mark this moment", markInput, {
+      hint: "Say what is really happening, and it goes into the log at this moment. What you type is kept with the log.",
+      aside: markButton,
+    }),
+    markNotice
   );
 
   root.append(
@@ -223,6 +280,7 @@ export async function mount({ root, signal }) {
 
   document.addEventListener("visibilitychange", onVisibility, { signal });
   signal.addEventListener("abort", () => clearTimeout(pollTimer), { once: true });
+  on(scrub, "input", () => showMoment(TRAIL_S - Number(scrub.value)), signal);
 
   /* Polling: live_vision.config every 2 s while the page is open and visible. */
 
@@ -280,6 +338,9 @@ export async function mount({ root, signal }) {
       stateText.textContent = words.text;
     }
     field.update(tracks);
+    const trails = state === "running" ? config.trails || [] : [];
+    if (!replay) field.drawTrails(trails, 0);
+    replayButton.disabled = scrub.disabled = !trails.length && !replay;
     const looking = ["running", "camera_off", "no_camera"].includes(state);
     field.setGaze(looking ? config.view : null);
     if (looking) field.showGlance(config.last_glance);
@@ -503,6 +564,64 @@ export async function mount({ root, signal }) {
     }
   }
 
+  /* Replay: a snapshot of the minute, shown at one moment; live again at the right end. */
+
+  function showMoment(ago) {
+    if (ago <= 0) {
+      replay = null;
+      scrub.value = String(TRAIL_S);
+      scrubLabel.textContent = "Live";
+      scrub.removeAttribute("aria-valuetext");
+      field.setReplay(false);
+      field.drawTrails(config?.trails || [], 0);
+      return;
+    }
+    replay ??= { trails: config?.trails || [] };
+    scrubLabel.textContent = `${Math.round(ago)} s ago`;
+    scrub.setAttribute("aria-valuetext", `${Math.round(ago)} seconds ago`);
+    field.setReplay(true);
+    field.drawTrails(replay.trails, ago);
+  }
+
+  function playReplay() {
+    const started = performance.now();
+    replay = null;
+    showMoment(TRAIL_S);
+    const frame = (now) => {
+      if (signal.aborted || !replay) return;
+      const ago = TRAIL_S * (1 - (now - started) / REPLAY_PLAY_MS);
+      scrub.value = String(Math.round(TRAIL_S - Math.max(ago, 0)));
+      showMoment(Math.max(ago, 0));
+      if (ago > 0) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  /* Mark */
+
+  async function mark() {
+    const text = markInput.value.trim();
+    if (!text) {
+      markInput.focus();
+      return;
+    }
+    markButton.setBusy(true, "Marking");
+    try {
+      const { kept } = await call("live_vision.mark", { text });
+      if (signal.aborted) return;
+      if (kept) {
+        markInput.value = "";
+        markNotice.show(`Marked at ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`, "success");
+      } else {
+        markNotice.show("Live vision is off: there is no log to mark.", "warning");
+      }
+    } catch (error) {
+      markNotice.show(`Could not mark: ${describeError(error)}`, "danger");
+    } finally {
+      markButton.setBusy(false);
+    }
+  }
+
   /* Debug log */
 
   async function download() {
@@ -548,6 +667,8 @@ function buildField() {
     const [x2, y2] = edge(deg, OUTER + (deg % 90 ? 3 : 5));
     ticks.push(s("line", { x1, y1, x2, y2, class: "radar__tick" }));
   }
+  const trailsLayer = s("g", { class: "radar__trails" });
+  const ghostLayer = s("g", { class: "radar__ghosts" });
   const tracksLayer = s("g", { class: "radar__tracks" });
   // Where the head looks: the camera's wedge, a beam, and the robot's face turn together (radar__gaze).
   const beam = s("line", { x1: 0, y1: -15, x2: 0, y2: -OUTER, class: "radar__beam" });
@@ -575,9 +696,14 @@ function buildField() {
       )
     ),
     s("circle", { r: OUTER, class: "radar__disc" }),
-    s("circle", { r: RINGS.close, class: "radar__ring" }),
-    s("circle", { r: RINGS.mid, class: "radar__ring" }),
+    RING_METRES.map((m) => s("circle", { r: m * METRE, class: "radar__ring" })),
+    s("circle", { r: UNKNOWN_RING, class: "radar__ring radar__ring--unknown" }),
     s("circle", { r: OUTER, class: "radar__ring radar__ring--outer" }),
+    // On the behind-right diagonal, where the camera never looks and tracks rarely sit.
+    RING_METRES.map((m) => {
+      const [x, y] = pointAt(-150, m * METRE);
+      return s("text", { x: (x + 3).toFixed(1), y: (y + 2).toFixed(1), class: "radar__metres" }, `${m} m`);
+    }),
     s("line", { x1: 0, y1: -OUTER, x2: 0, y2: OUTER, class: "radar__axis" }),
     s("line", { x1: -OUTER, y1: 0, x2: OUTER, y2: 0, class: "radar__axis" }),
     ticks,
@@ -586,6 +712,8 @@ function buildField() {
     s("text", { x: -OUTER - 15, y: 3, class: "radar__compass radar__compass--side" }, "Left"),
     s("text", { x: OUTER + 16, y: 3, class: "radar__compass radar__compass--side" }, "Right"),
     glance,
+    trailsLayer,
+    ghostLayer,
     tracksLayer,
     gaze
   );
@@ -624,10 +752,54 @@ function buildField() {
   const nodes = new Map();
 
   function baseRadius(track) {
-    const where = track.where || "";
-    if (/\bclose\b/.test(where)) return RINGS.close;
-    if (/\bfar\b/.test(where)) return RINGS.far - 8;
-    return RINGS.mid;
+    return track.distance_m == null ? UNKNOWN_RING : radiusOf(Number(track.distance_m));
+  }
+
+  /**
+   * Each person's last minute, as it stood ``ago`` seconds back: strokes fading with age, joined only between points
+   * seen within TRAIL_JOIN_S, and in a replay a dot where each person was then. Points without a distance are left out.
+   */
+  /** "trail id:fade step" -> path; only paths whose points changed are touched (a poll moves two or three). */
+  const trailPaths = new Map();
+  function drawTrails(trails, ago) {
+    const next = new Map();
+    const ghosts = [];
+    for (const trail of trails) {
+      const points = (trail.points || [])
+        .filter(([age, , distance]) => distance != null && age >= ago - 0.5)
+        .map(([age, yaw, distance]) => ({ age, xy: pointAt(Number(yaw), radiusOf(Number(distance))) }));
+      // One path per 10 s of age, each a step fainter: a dozen nodes for a minute, not one per segment.
+      for (let i = 1; i < points.length; i += 1) {
+        const [a, b] = [points[i - 1], points[i]];
+        if (a.age - b.age > TRAIL_JOIN_S) continue;
+        const step = Math.min(TRAIL_STEPS - 1, Math.floor(((b.age - ago) / TRAIL_S) * TRAIL_STEPS));
+        const key = `${trail.id}:${step}`;
+        next.set(key, `${next.get(key) || ""}M${a.xy[0].toFixed(1)} ${a.xy[1].toFixed(1)}L${b.xy[0].toFixed(1)} ${b.xy[1].toFixed(1)}`);
+      }
+      const now = ago > 0 ? points.reduce((best, p) => (Math.abs(p.age - ago) < Math.abs((best?.age ?? Infinity) - ago) ? p : best), null) : null;
+      if (now && Math.abs(now.age - ago) <= 2) ghosts.push(s("circle", { cx: now.xy[0].toFixed(1), cy: now.xy[1].toFixed(1), r: 4.2, class: "radar__ghost" }));
+    }
+    for (const [key, path] of trailPaths) {
+      if (!next.has(key)) {
+        path.remove();
+        trailPaths.delete(key);
+      }
+    }
+    for (const [key, d] of next) {
+      let path = trailPaths.get(key);
+      if (!path) {
+        const step = Number(key.split(":")[1]);
+        path = s("path", { class: "radar__trail", style: `opacity:${(1 - step / TRAIL_STEPS).toFixed(2)}` });
+        trailPaths.set(key, path);
+        trailsLayer.append(path);
+      }
+      if (path.getAttribute("d") !== d) path.setAttribute("d", d);
+    }
+    if (ghosts.length || ghostLayer.childElementCount) ghostLayer.replaceChildren(...ghosts);
+  }
+
+  function setReplay(on) {
+    el.classList.toggle("is-replay", on);
   }
 
   function update(tracks) {
@@ -638,7 +810,7 @@ function buildField() {
       const yaw = Number(track.relative_yaw) || 0;
       // Tracks close together on the same ring step outward so their labels stay readable.
       const base = baseRadius(track);
-      const crowd = placed.filter((p) => p.base === base && Math.abs(wrap(p.yaw - yaw)) < 12).length;
+      const crowd = base === UNKNOWN_RING ? placed.filter((p) => p.base === base && Math.abs(wrap(p.yaw - yaw)) < 12).length : 0;
       const radius = Math.min(base + crowd * 13, OUTER + 10);
       placed.push({ base, yaw });
       const key = String(track.id);
@@ -672,12 +844,12 @@ function buildField() {
 
   function trackNode() {
     const label = s("text", { y: 16, class: "radar__label" });
-    const node = s(
-      "g",
-      { class: "radar__track" },
-      s("g", { class: "radar__pos" }, s("g", { class: "radar__upright" }, s("circle", { r: 8, class: "radar__halo" }), s("circle", { r: 4.2, class: "radar__mark" }), label))
-    );
-    node.label = label;
+    // How sure the distance is: a short radial bar from the nearest to the farthest it could be.
+    const band = s("line", { x1: 0, x2: 0, class: "radar__band" });
+    const upright = s("g", { class: "radar__upright" }, s("circle", { r: 8, class: "radar__halo" }), s("circle", { r: 4.2, class: "radar__mark" }), label);
+    const pos = s("g", { class: "radar__pos" }, upright);
+    const node = s("g", { class: "radar__track" }, band, pos);
+    Object.assign(node, { label, band, pos, upright });
     return node;
   }
 
@@ -688,12 +860,18 @@ function buildField() {
     node.dataset.kind = isPerson(track) ? "person" : "thing";
     node.classList.toggle("is-out", track.state === "out_of_view");
     node.style.transform = `rotate(${(-angle).toFixed(2)}deg)`;
-    node.firstChild.style.transform = `translate(0px, ${(-radius).toFixed(2)}px)`;
-    node.firstChild.firstChild.style.transform = `rotate(${angle.toFixed(2)}deg)`;
+    node.pos.style.transform = `translate(0px, ${(-radius).toFixed(2)}px)`;
+    node.upright.style.transform = `rotate(${angle.toFixed(2)}deg)`;
+    const banded = track.distance_low_m != null && track.distance_high_m != null;
+    node.band.toggleAttribute("hidden", !banded);
+    if (banded) {
+      node.band.setAttribute("y1", (-radiusOf(Number(track.distance_low_m))).toFixed(1));
+      node.band.setAttribute("y2", (-radiusOf(Number(track.distance_high_m))).toFixed(1));
+    }
     if (node.label.textContent !== track.label) node.label.textContent = track.label;
   }
 
-  return { el, update, setGaze, showGlance };
+  return { el, update, setGaze, showGlance, drawTrails, setReplay };
 }
 
 /** "straight ahead", "20° left", "35° right". */

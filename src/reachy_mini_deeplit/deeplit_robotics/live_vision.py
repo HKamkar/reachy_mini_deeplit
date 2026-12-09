@@ -6,12 +6,15 @@ when idle). Nothing leaves the robot and no pixel is kept. The package is privat
 private Space only, so a source tree without it shows Live vision as not installed.
 """
 
+import os
 import json
 import math
 import time
 import logging
 import datetime
 import threading
+import dataclasses
+import importlib.metadata
 from typing import Any, Protocol
 from collections import deque
 from dataclasses import dataclass
@@ -22,6 +25,7 @@ from numpy.typing import NDArray
 
 from reachy_mini import ReachyMini
 from reachy_mini.vision.face_detector import FaceDetector
+from reachy_mini_deeplit.deeplit_robotics.vision_log import events, log_event
 from reachy_mini_deeplit.deeplit_robotics.vision_scene import Look, set_scene_source
 
 
@@ -47,6 +51,9 @@ CPU_WINDOW_S = 60.0
 # The debug log: about 30 minutes of conversation (one face frame a second, one yolo frame every 5 s).
 LOG_FRAMES = 2200
 STOP_WAIT_S = 3.0
+# The robot's load and temperature go into the debug log this often.
+ROBOT_LOG_S = 60.0
+THERMAL_ZONE = "/sys/class/thermal/thermal_zone0/temp"
 # A scene older than this is not offered to the conversation (the camera stalled, or the thread is stuck).
 SCENE_FRESH_S = 30.0
 
@@ -117,6 +124,7 @@ class VisionFeed:
         app_stopping: Callable[[], bool],
         engine_factory: Callable[[ReachyMini], VisionEngine] = build_engine,
         on_update: Callable[[Any], None] | None = None,
+        current_move: Callable[[], str] | None = None,
     ) -> None:
         """Ready to start; nothing runs until ``start``. ``on_update`` hears every frame's result (the glances)."""
         self._robot = robot
@@ -125,6 +133,9 @@ class VisionFeed:
         self._app_stopping = app_stopping
         self._engine_factory = engine_factory
         self._on_update = on_update
+        self._current_move = current_move
+        self._robot_logged_at: float | None = None
+        self._header: dict[str, object] = {}
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -251,7 +262,10 @@ class VisionFeed:
             return
         body_yaw = math.degrees(self._robot.get_current_joint_positions()[0][0])
         update = engine.run(work, frame, r_before, r_after, body_yaw, time.monotonic(), grab_seconds=grab_seconds)
+        if not self._header:
+            self._header = _header(engine, frame)
         self._record(update, grab_seconds)
+        self._log_robot(now)
         # Still frames only count: a frame grabbed while the head turned has no yolo result.
         if looking and look is not None and update.yolo_size is not None and look.seen(grabbed_at, update.line):
             with self._lock:
@@ -296,6 +310,8 @@ class VisionFeed:
                     "faces": update.faces,
                     "view": update.view,
                     "body_yaw": update.body_yaw,
+                    "turned": getattr(update, "turned", None),
+                    "move": self._move(),
                     "found": update.found,
                     "events": update.events,
                     "ms": timings,
@@ -327,12 +343,41 @@ class VisionFeed:
                 "median_ms": {name: round(float(np.median(values)), 1) for name, values in self._timings.items()},
                 "log_frames": len(self._log),
                 "view": _view_from_body(latest),
+                "trails": getattr(latest, "trails", []) if latest is not None else [],
             }
 
     def debug_log(self) -> str:
-        """Return the debug log as JSON lines: what was found each frame, as directions; no pixels."""
+        """Return the debug log as JSON lines: a header, then frames (directions, no pixels) and events by time."""
         with self._lock:
-            return "".join(f"{json.dumps(entry)}\n" for entry in self._log)
+            frames, header = list(self._log), dict(self._header)
+        lines = sorted([*frames, *events()], key=lambda entry: str(entry["at"]))
+        return "".join(f"{json.dumps(entry)}\n" for entry in ([{"header": header}] if header else []) + lines)
+
+    def _move(self) -> str | None:
+        if self._current_move is None:
+            return None
+        try:
+            return self._current_move()
+        except Exception:  # the log must never stop the vision
+            return None
+
+    def _log_robot(self, now: float) -> None:
+        """Once a minute: the vision thread's CPU share, the robot's load and its CPU temperature."""
+        if self._robot_logged_at is not None and now - self._robot_logged_at < ROBOT_LOG_S:
+            return
+        self._robot_logged_at = now
+        temperature = None
+        try:
+            with open(THERMAL_ZONE, encoding="ascii") as zone:
+                temperature = round(int(zone.read().strip()) / 1000, 1)
+        except (OSError, ValueError):
+            pass
+        log_event(
+            "robot",
+            vision_cpu_percent=self.status()["cpu_percent"],
+            load_1min=round(os.getloadavg()[0], 2),
+            cpu_temperature_c=temperature,
+        )
 
 
 def _view_from_body(update: Any) -> dict[str, float] | None:
@@ -343,3 +388,26 @@ def _view_from_body(update: Any) -> dict[str, float] | None:
     body = float(getattr(update, "body_yaw", 0.0))
     yaw = -((body - float(view["yaw"]) + 180.0) % 360.0 - 180.0)
     return {"yaw": round(yaw, 1), "pitch": float(view["pitch"]), "width": float(view["width"])}
+
+
+def _header(engine: Any, frame: Frame) -> dict[str, object]:
+    """Say what made this log: the app's version, the schedule's numbers and the camera's frame size."""
+    try:
+        version = importlib.metadata.version("reachy_mini_deeplit")
+    except importlib.metadata.PackageNotFoundError:
+        version = None
+    schedule = getattr(getattr(engine, "schedule", None), "settings", None)
+    return {
+        "app": version,
+        "schedule": dataclasses.asdict(schedule)
+        if dataclasses.is_dataclass(schedule) and not isinstance(schedule, type)
+        else None,
+        "frame": [int(frame.shape[1]), int(frame.shape[0])],
+    }
+
+
+def current_move_name(manager: Any) -> str:
+    """Name what the movement manager plays now, for the debug log: breathing, goto, dance, emotion, glance, hold..."""
+    move = manager.state.current_move
+    name = "none" if move is None else type(move).__name__.removesuffix("Move").removesuffix("Queue").lower()
+    return f"{name}+tracking" if manager._head_tracking else name

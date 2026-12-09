@@ -19,6 +19,7 @@ from reachy_mini.utils import create_head_pose
 from reachy_mini.motion.move import Move
 from reachy_mini_deeplit.tools.move_head import MoveHead as PollenMoveHead
 from reachy_mini_deeplit.tools.core_tools import ToolDependencies
+from reachy_mini_deeplit.deeplit_robotics.vision_log import log_event
 from reachy_mini_deeplit.deeplit_robotics.vision_scene import (
     Look,
     request_look,
@@ -95,6 +96,10 @@ class MoveHead(PollenMoveHead):
         manager.queue_move(hold)
         ended = await asyncio.to_thread(look.wait)
         result = {**result, **_seen(look, ended)}
+        outcome = (
+            "superseded" if look.superseded else "timed_out" if not ended else "done" if look.complete else "stopped"
+        )
+        log_event("look", direction=direction, outcome=outcome, **look.timing())
         if not look.superseded:
             look_reported()
         logger.info("Looked %s: %s", direction, result.get("camera_sees") or result.get("note"))

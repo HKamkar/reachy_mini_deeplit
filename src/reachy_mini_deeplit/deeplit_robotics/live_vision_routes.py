@@ -18,13 +18,16 @@ from fastapi.responses import Response
 from reachy_mini.io.jsonrpc import JsonRpcError
 from reachy_mini.apps.jsonrpc_server import JsonRpcServer
 from reachy_mini_deeplit.deeplit_robotics.settings import settings, save_settings
+from reachy_mini_deeplit.deeplit_robotics.vision_log import log_event
 from reachy_mini_deeplit.deeplit_robotics.live_vision import VisionFeed
+from reachy_mini_deeplit.deeplit_robotics.vision_scene import seeing
 
 
 logger = logging.getLogger(__name__)
 
 
 LOG_PATH = "/deeplit_robotics/live_vision.jsonl"
+MARK_MAX_CHARS = 200
 
 
 def register_live_vision_methods(
@@ -66,6 +69,14 @@ def register_live_vision_methods(
         logger.info("Live vision %s over /rpc", "on" if enabled else "off")
         return await _config({})
 
+    async def _mark(params: dict[str, Any]) -> dict[str, object]:
+        # The owner's note of what is really happening, stamped into the debug log (ground truth for tuning).
+        text = str(params.get("text") or "").strip()[:MARK_MAX_CHARS]
+        if not text or not seeing():
+            return {"kept": False}
+        log_event("mark", text=text)
+        return {"kept": True}
+
     async def _log(_params: dict[str, Any]) -> dict[str, object]:
         return {"jsonl": feed.debug_log()}
 
@@ -83,5 +94,6 @@ def register_live_vision_methods(
     rpc.register("live_vision.config", _config)
     rpc.register("live_vision.set_config", _set_config)
     rpc.register("live_vision.log", _log)
+    rpc.register("live_vision.mark", _mark)
     if settings_app is not None:
         settings_app.add_api_route(LOG_PATH, _log_download, methods=["GET"], include_in_schema=False)

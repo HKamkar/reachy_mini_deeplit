@@ -20,7 +20,7 @@ from reachy_mini_deeplit.deeplit_robotics.glance import Glancer
 from reachy_mini_deeplit.deeplit_robotics.memory import delete_memory_list
 from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.app_routes import register_app_routes
-from reachy_mini_deeplit.deeplit_robotics.live_vision import VisionFeed
+from reachy_mini_deeplit.deeplit_robotics.live_vision import VisionFeed, current_move_name
 from reachy_mini_deeplit.deeplit_robotics.vision_scene import personality_sees
 from reachy_mini_deeplit.deeplit_robotics.memory_routes import register_memory_methods
 from reachy_mini_deeplit.deeplit_robotics.speaker_routes import register_speaker_methods
@@ -131,6 +131,11 @@ def register_deeplit_robotics_methods(console: "LocalStream", rpc: JsonRpcServer
             seconds_since_activity=console.seconds_since_activity,
             app_stopping=console._stop_event.is_set,
             on_update=glancer.on_update,
+            current_move=(
+                (lambda: current_move_name(tool_deps.movement_manager))
+                if tool_deps is not None and tool_deps.movement_manager is not None
+                else None
+            ),
         )
         register_live_vision_methods(
             rpc,

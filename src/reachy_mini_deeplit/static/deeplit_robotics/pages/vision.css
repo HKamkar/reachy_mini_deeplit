@@ -82,6 +82,15 @@
     stroke: var(--border-strong);
     stroke-width: 0.8;
   }
+  /* Direction only: things, and people without a face seen lately. */
+  .radar__ring--unknown {
+    stroke-dasharray: 2 2.6;
+  }
+  .radar__metres {
+    text-anchor: start;
+    fill: var(--text-muted);
+    font: 500 6.5px var(--font-body);
+  }
   .radar__axis {
     stroke: var(--border);
     stroke-width: 0.4;
@@ -217,6 +226,39 @@
     stroke-linejoin: round;
   }
 
+  /* How sure a person's distance is: a soft radial bar from the nearest to the farthest. */
+  .radar__band {
+    stroke: var(--tomato);
+    stroke-width: 3.2;
+    stroke-linecap: round;
+    stroke-opacity: 0.22;
+  }
+  .radar__band[hidden] {
+    display: none;
+  }
+
+  /* The last minute: each person's path, fading with age; in a replay, a dot where each was then. */
+  .radar__trail {
+    fill: none;
+    stroke: var(--tomato);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+  }
+  .radar__ghost {
+    fill: var(--tomato);
+    stroke: var(--surface-sunken);
+    stroke-width: 1.6;
+  }
+  .radar__tracks {
+    transition: opacity var(--duration-slow) var(--ease-out);
+  }
+  .radar.is-replay .radar__tracks,
+  .radar.is-replay .radar__beam,
+  .radar.is-replay .radar__view,
+  .radar.is-replay .radar__view-edge {
+    opacity: 0;
+  }
+
   /* States: each one looks like itself. */
   .radar[data-state="loading"] .radar__view,
   .radar[data-state="loading"] .radar__view-edge,
@@ -286,6 +328,44 @@
     50% {
       opacity: 0.35;
     }
+  }
+
+  .vision__replay {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    max-width: 30rem;
+    margin: 0 auto;
+  }
+  .vision__scrub {
+    width: 100%;
+    min-width: 0;
+    accent-color: var(--tomato);
+  }
+  /* A narrow phone: Replay and the time on one line, the slider full width under them. */
+  @media (max-width: 479px) {
+    .vision__replay {
+      grid-template-columns: auto 1fr;
+      grid-template-areas: "play label" "scrub scrub";
+    }
+    .vision__replay > .btn {
+      grid-area: play;
+    }
+    .vision__scrub-label {
+      grid-area: label;
+      justify-self: end;
+    }
+    .vision__scrub {
+      grid-area: scrub;
+    }
+  }
+  .vision__scrub-label {
+    min-width: 5.5em;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
   }
 
   .vision__state {
@@ -358,6 +438,12 @@
     height: 2px;
     border-radius: 1px;
     background: var(--purple-text);
+  }
+  /* The trail: a short tomato stroke. */
+  .vision__glyph--trail {
+    height: 3px;
+    border-radius: 1.5px;
+    background: linear-gradient(to right, var(--tomato), transparent);
   }
   .vision__tracks .row__target {
     min-height: 56px;

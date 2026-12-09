@@ -19,6 +19,7 @@ from reachy_mini.motion.move import Move
 from reachy_mini.vision.look_at import look_at_world_pose
 from reachy_mini.utils.interpolation import linear_pose_interpolation
 from reachy_mini_deeplit.moves import MovementManager
+from reachy_mini_deeplit.deeplit_robotics.vision_log import log_event
 
 
 logger = logging.getLogger(__name__)
@@ -132,18 +133,18 @@ class Glancer:
         manager = self._movement_manager
         now = self._clock()
         if manager is None or not self._allowed():
-            return False
+            return _skipped("off")
         if self._last_glance is not None and now - self._last_glance < COOLDOWN_S:
-            return False
+            return _skipped("cooldown")
         # The daemon's head tracking owns the head; MovementManager keeps the switch (test_glance.py guards it).
         if manager._head_tracking:
-            return False
+            return _skipped("head_tracking")
         head_joints, antennas = self._robot.get_current_joint_positions()
         body_yaw = math.degrees(head_joints[0])
         start = np.asarray(self._robot.get_current_head_pose(), dtype=np.float64)
         yaw, pitch = target_direction(look_yaw, look_pitch, body_yaw)
         if abs((yaw - head_yaw(start) + 180.0) % 360.0 - 180.0) < MIN_TURN_DEG:
-            return False
+            return _skipped("already_facing")
         a, b = math.radians(yaw), math.radians(pitch)
         target = look_at_world_pose(
             LOOK_DISTANCE_M * math.cos(b) * math.cos(a),
@@ -155,4 +156,11 @@ class Glancer:
         self._glances += 1
         self._last_direction = (-((body_yaw - yaw + 180.0) % 360.0 - 180.0), pitch)
         logger.info("Glancing at a person who appeared (yaw %.0f°, pitch %.0f°)", yaw, pitch)
+        log_event("glance", outcome="asked", yaw=round(yaw, 1), pitch=round(pitch, 1))
         return True
+
+
+def _skipped(reason: str) -> bool:
+    """Log a glance not made, and why (for the debug log)."""
+    log_event("glance", outcome="skipped", reason=reason)
+    return False

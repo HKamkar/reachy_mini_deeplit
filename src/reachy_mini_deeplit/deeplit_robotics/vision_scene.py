@@ -52,6 +52,7 @@ class Look:
         self._lock = threading.Lock()
         self._done = threading.Event()
         self._at_pose: float | None = None
+        self.asked = clock()
         self.frames = 0
         self.line: str | None = None
         self.complete = False
@@ -62,6 +63,12 @@ class Look:
         with self._lock:
             if self._at_pose is None:
                 self._at_pose = self._clock()
+
+    def timing(self) -> dict[str, float | int | None]:
+        """For the debug log: seconds from the ask to the pose, and the still frames counted."""
+        with self._lock:
+            reached = None if self._at_pose is None else round(self._at_pose - self.asked, 2)
+        return {"pose_after_s": reached, "frames": self.frames}
 
     def due(self, now: float) -> bool:
         """Return whether a frame grabbed now counts: the head has held the pose long enough to settle."""
@@ -201,9 +208,16 @@ class SceneNotes:
                 )
                 self._item_id = item_id
             self._sent = line
+            _log_note(line)
         except Exception as exc:  # the conversation goes on without the scene
             logger.warning("Could not update the scene note: %s", exc)
 
 
 def _system_note(item_id: str, text: str) -> RealtimeConversationItemSystemMessageParam:
     return {"type": "message", "role": "system", "id": item_id, "content": [{"type": "input_text", "text": text}]}
+
+
+def _log_note(line: str | None) -> None:
+    from reachy_mini_deeplit.deeplit_robotics.vision_log import log_event  # it imports this module
+
+    log_event("scene_note", text=line)

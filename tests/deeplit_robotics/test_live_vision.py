@@ -162,7 +162,10 @@ def test_the_thread_feeds_frames_and_reports_what_it_sees() -> None:
     assert current_scene() is None and not seeing(), "a stopped feed gives the conversation nothing"
     assert status["yolo_frames"] >= 2 and status["face_frames"] >= 4
     assert set(status["median_ms"]) >= {"grab", "faces", "yolo_640"}
-    lines = [json.loads(line) for line in feed.debug_log().splitlines()]
+    log = [json.loads(line) for line in feed.debug_log().splitlines()]
+    assert log[0]["header"]["frame"] == [1280, 720], "the log says what made it"
+    assert any(entry.get("event") == "robot" for entry in log), "the robot's load goes in once a minute"
+    lines = [entry for entry in log if "yolo_size" in entry]
     assert lines[0]["found"] == [{"label": "person", "score": 0.9, "yaw": 0.0, "pitch": 0.0}]
     assert lines[0]["view"]["width"] == 90.0 and lines[0]["body_yaw"] == 28.6, "a log can be replayed"
     assert lines[1]["events"][0]["kind"] == "appeared"

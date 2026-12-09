@@ -6,6 +6,7 @@ conversation (conversation.py), tells the model what the robot sees (vision_scen
 happens in the room, and answers a move the model made without a word.
 """
 
+import json
 import time
 import asyncio
 import logging
@@ -35,6 +36,7 @@ from reachy_mini_deeplit.deeplit_robotics.modes import backend_voice, deeplit_vo
 from reachy_mini_deeplit.deeplit_robotics.memory import active_memory_scope
 from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.speakers import SpeakerTurns
+from reachy_mini_deeplit.deeplit_robotics.vision_log import log_event, log_tool_call
 from reachy_mini_deeplit.deeplit_robotics.conversation import GREETING_METADATA, SavedConversation
 from reachy_mini_deeplit.deeplit_robotics.vision_scene import (
     SceneNotes,
@@ -116,6 +118,7 @@ class DeeplitRoboticsHandler(HuggingFaceRealtimeHandler):
     async def _on_event(self, event: RealtimeServerEvent) -> bool:
         if self.speakers.on_event(event) or self.scene.on_event(event):
             return True
+        _log_conversation(event)
         if event.type == "input_audio_buffer.speech_started":
             self.conversation.user_started(event.item_id)
             # Before the user's words are committed: the model reads what the robot sees as it answers them.
@@ -301,3 +304,23 @@ class DeeplitRoboticsVoiceHandler(DeeplitRoboticsHandler):
         )
         logger.info("Using Deeplit voice at %s", url)
         return client
+
+
+# Conversation events for Live vision's debug log: who speaks when, and which tools run (no words).
+_LOGGED_EVENTS = {
+    "input_audio_buffer.speech_started": "user_speech_started",
+    "input_audio_buffer.speech_stopped": "user_speech_stopped",
+    "response.created": "reply_started",
+    "response.done": "reply_ended",
+}
+
+
+def _log_conversation(event: RealtimeServerEvent) -> None:
+    if event.type in _LOGGED_EVENTS:
+        log_event(_LOGGED_EVENTS[event.type])
+    elif event.type == "response.function_call_arguments.done":
+        try:
+            arguments = json.loads(event.arguments or "{}")
+        except ValueError:
+            arguments = {}
+        log_tool_call(event.name, arguments if isinstance(arguments, dict) else {})
