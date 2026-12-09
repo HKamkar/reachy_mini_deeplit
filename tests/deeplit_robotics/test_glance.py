@@ -72,7 +72,10 @@ def test_the_glance_goes_out_holds_and_comes_back_with_the_body_still() -> None:
     """The head reaches the target, holds it, and ends where it started; body yaw never changes."""
     robot, manager = FakeRobot(body_deg=10.0), FakeManager()
     glancer = Glancer(robot, manager, allowed=lambda: True)  # type: ignore[arg-type]
+    assert glancer.last() is None
     assert glancer.glance(40.0, 5.0)
+    last = glancer.last()  # for the Vision page's map: the direction seen from the body (it stands at 10 deg)
+    assert last is not None and last["number"] == 1 and last["yaw"] == pytest.approx(30.0, abs=1.0)
     (move,) = manager.gestures
     assert move.duration == pytest.approx(TURN_S + HOLD_S + BACK_S)
     start, _, body = move.evaluate(0.0)

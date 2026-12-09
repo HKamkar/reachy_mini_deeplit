@@ -104,6 +104,20 @@ class Glancer:
         self._allowed = allowed
         self._clock = clock
         self._last_glance: float | None = None
+        self._last_direction: tuple[float, float] = (0.0, 0.0)  # yaw from the body (plus is left), pitch
+        self._glances = 0
+
+    def last(self) -> dict[str, float] | None:
+        """Return the latest glance for the map: its number, how long ago, and its direction from the body."""
+        if self._last_glance is None:
+            return None
+        yaw, pitch = self._last_direction
+        return {
+            "number": self._glances,
+            "seconds_ago": round(self._clock() - self._last_glance, 1),
+            "yaw": round(yaw, 1),
+            "pitch": round(pitch, 1),
+        }
 
     def on_update(self, update: Any) -> None:
         """Glance at the first person in this update's events who just appeared."""
@@ -138,5 +152,7 @@ class Glancer:
         )
         manager.play_gesture(GlanceMove(start, target, (antennas[0], antennas[1]), math.radians(body_yaw)))
         self._last_glance = now
+        self._glances += 1
+        self._last_direction = (-((body_yaw - yaw + 180.0) % 360.0 - 180.0), pitch)
         logger.info("Glancing at a person who appeared (yaw %.0f°, pitch %.0f°)", yaw, pitch)
         return True

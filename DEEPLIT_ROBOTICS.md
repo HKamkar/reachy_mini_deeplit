@@ -128,6 +128,10 @@ default and needs the camera switched on.
 - **The Vision page** shows what the robot sees now (the line the language model will read), each person and object
   with its direction, the time each model takes and the share of a core. **Download debug log** gives what the
   models found in each frame of the last half hour, as directions and scores: no pictures.
+- **Where it looks** (2026-12-09, owner: "head gaze is ui feature. do it here"): the top-down map turns the camera's
+  wedge, a beam and the robot's face with the head (the view's direction and width seen from the body, from the
+  latest frame, `view` in `live_vision.config`; once a second at most), so the wedge is right when the head is turned.
+  Each glance shows for a moment as a dashed line toward the person (`last_glance`).
 - **What the personality knows.** Switch the personality on under **Who can see** on the Vision page to let it see: a passive ability,
   never a tool the model calls. Then, when you start speaking and the scene has changed, the conversation gets one
   short system note, "What your camera sees now: In view: a person (ahead close, looking at you), a laptop (20° left

@@ -138,6 +138,7 @@ def register_deeplit_robotics_methods(console: "LocalStream", rpc: JsonRpcServer
             feed=feed,
             settings_app=console._settings_app,
             refresh_instructions=console._refresh_instructions,
+            last_glance=glancer.last,
         )
     except Exception:
         logger.exception("Failed to register Deeplit Robotics' methods; its pages will be unavailable")

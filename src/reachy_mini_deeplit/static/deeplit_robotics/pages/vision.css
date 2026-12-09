@@ -117,6 +117,36 @@
     stroke-dasharray: 2 2.5;
   }
 
+  /* Where the head looks: the wedge, the beam and the robot's face turn together, at the tracks' pace. */
+  .radar__gaze {
+    transition: transform var(--track-move) var(--ease-in-out);
+  }
+  .radar__beam {
+    stroke: var(--purple-text);
+    stroke-width: 1.1;
+    stroke-linecap: round;
+    stroke-opacity: 0.75;
+    transition: opacity var(--duration-slow) var(--ease-out);
+  }
+  /* A glance toward someone who just appeared: shown for a moment, then gone. */
+  .radar__glance {
+    opacity: 0;
+    transition: opacity var(--duration-slow) var(--ease-out);
+  }
+  .radar__glance.is-showing {
+    opacity: 1;
+    transition-duration: var(--duration);
+  }
+  .radar__glance line {
+    stroke: var(--accent);
+    stroke-width: 1.2;
+    stroke-linecap: round;
+    stroke-dasharray: 3 3;
+  }
+  .radar__glance circle {
+    fill: var(--accent);
+  }
+
   /* The robot: purple, its own perception; the eyes close when it is not looking. */
   .radar__robot-body {
     fill: var(--surface-raised);
@@ -193,7 +223,8 @@
   .radar[data-state="off"] .radar__view,
   .radar[data-state="off"] .radar__view-edge,
   .radar[data-state="not_installed"] .radar__view,
-  .radar[data-state="not_installed"] .radar__view-edge {
+  .radar[data-state="not_installed"] .radar__view-edge,
+  .radar:not([data-state="running"]) .radar__beam {
     opacity: 0;
   }
   .radar[data-state="off"] .radar__robot-eye,
@@ -321,6 +352,12 @@
   .vision__glyph--person.is-out {
     background: none;
     border: 2px dashed var(--tomato);
+  }
+  /* The gaze beam: a short purple stroke. */
+  .vision__glyph--gaze {
+    height: 2px;
+    border-radius: 1px;
+    background: var(--purple-text);
   }
   .vision__tracks .row__target {
     min-height: 56px;

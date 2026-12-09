@@ -34,13 +34,19 @@ def register_live_vision_methods(
     feed: VisionFeed,
     settings_app: FastAPI | None,
     refresh_instructions: Callable[[], Awaitable[bool]],
+    last_glance: Callable[[], dict[str, float] | None] = lambda: None,
 ) -> None:
     """Register live_vision.* methods and the debug log's address, and start the feed if Live vision is on."""
     if settings.live_vision:
         feed.start()
 
     async def _config(_params: dict[str, Any]) -> dict[str, object]:
-        return {"enabled": settings.live_vision, "glances": settings.vision_glances, **feed.status()}
+        return {
+            "enabled": settings.live_vision,
+            "glances": settings.vision_glances,
+            **feed.status(),
+            "last_glance": last_glance(),
+        }
 
     async def _set_config(params: dict[str, Any]) -> dict[str, object]:
         glances = params.get("glances")

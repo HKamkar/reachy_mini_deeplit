@@ -326,9 +326,20 @@ class VisionFeed:
                 "cpu_percent": share,
                 "median_ms": {name: round(float(np.median(values)), 1) for name, values in self._timings.items()},
                 "log_frames": len(self._log),
+                "view": _view_from_body(latest),
             }
 
     def debug_log(self) -> str:
         """Return the debug log as JSON lines: what was found each frame, as directions; no pixels."""
         with self._lock:
             return "".join(f"{json.dumps(entry)}\n" for entry in self._log)
+
+
+def _view_from_body(update: Any) -> dict[str, float] | None:
+    """Where the camera looked in the latest frame, seen from the robot's body (yaw: plus is left), for the map."""
+    view = getattr(update, "view", None) if update is not None else None
+    if not view:
+        return None
+    body = float(getattr(update, "body_yaw", 0.0))
+    yaw = -((body - float(view["yaw"]) + 180.0) % 360.0 - 180.0)
+    return {"yaw": round(yaw, 1), "pitch": float(view["pitch"]), "width": float(view["width"])}

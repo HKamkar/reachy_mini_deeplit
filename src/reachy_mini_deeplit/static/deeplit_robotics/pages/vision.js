@@ -23,8 +23,10 @@ const TOOL = "live_vision";
 /** The field's geometry, in SVG units around the robot at 0,0. */
 const OUTER = 100;
 const RINGS = Object.freeze({ close: 40, mid: 70, far: 100 });
-/** Half the camera's view, drawn as the wedge ahead (approximate: the lens is wide). */
+/** Half the camera's view, until the robot says how wide it is (the wedge follows the head). */
 const HALF_VIEW = 50;
+/** How long a glance line stays on the map. */
+const GLANCE_SHOW_MS = 1800;
 
 const STATES = Object.freeze({
   off: { chip: ["Off", "neutral"], title: "Live vision is off", text: "Turn on See the room to watch who and what is around Reachy Mini." },
@@ -144,6 +146,7 @@ export async function mount({ root, signal }) {
     h("li", {}, h("span", { class: "vision__glyph vision__glyph--person", "aria-hidden": "true" }), "Person"),
     h("li", {}, h("span", { class: "vision__glyph vision__glyph--thing", "aria-hidden": "true" }), "Thing"),
     h("li", {}, h("span", { class: "vision__glyph vision__glyph--person is-out", "aria-hidden": "true" }), "Out of view"),
+    h("li", {}, h("span", { class: "vision__glyph vision__glyph--gaze", "aria-hidden": "true" }), "Where it looks"),
     h("li", { class: "vision__legend-note" }, "Inner ring close, outer ring far")
   );
   const seesSection = section(
@@ -277,6 +280,9 @@ export async function mount({ root, signal }) {
       stateText.textContent = words.text;
     }
     field.update(tracks);
+    const looking = ["running", "camera_off", "no_camera"].includes(state);
+    field.setGaze(looking ? config.view : null);
+    if (looking) field.showGlance(config.last_glance);
     legend.hidden = !["running", "camera_off", "no_camera"].includes(state);
     renderTracks(tracks, state);
     renderLiveSwitch();
@@ -527,8 +533,14 @@ function buildField() {
   const gradientId = uid("field-view");
   const rad = (deg) => (deg * Math.PI) / 180;
   const edge = (deg, r) => [-Math.sin(rad(deg)) * r, -Math.cos(rad(deg)) * r].map((v) => v.toFixed(2));
-  const [lx, ly] = edge(HALF_VIEW, OUTER);
-  const [rx, ry] = edge(-HALF_VIEW, OUTER);
+  const wedge = (half) => {
+    const [lx, ly] = edge(half, OUTER);
+    const [rx, ry] = edge(-half, OUTER);
+    return [`M0 0L${lx} ${ly}A${OUTER} ${OUTER} 0 0 1 ${rx} ${ry}Z`, `M${lx} ${ly}L0 0L${rx} ${ry}`];
+  };
+  const [viewPath, edgePath] = wedge(HALF_VIEW);
+  const view = s("path", { d: viewPath, class: "radar__view", fill: "" });
+  const viewEdge = s("path", { d: edgePath, class: "radar__view-edge" });
 
   const ticks = [];
   for (let deg = 0; deg < 360; deg += 30) {
@@ -537,6 +549,18 @@ function buildField() {
     ticks.push(s("line", { x1, y1, x2, y2, class: "radar__tick" }));
   }
   const tracksLayer = s("g", { class: "radar__tracks" });
+  // Where the head looks: the camera's wedge, a beam, and the robot's face turn together (radar__gaze).
+  const beam = s("line", { x1: 0, y1: -15, x2: 0, y2: -OUTER, class: "radar__beam" });
+  const robot = s(
+    "g",
+    { class: "radar__robot" },
+    s("circle", { r: 12, class: "radar__robot-body" }),
+    s("ellipse", { cx: -4.4, cy: -3.2, rx: 2.6, ry: 2.6, class: "radar__robot-eye" }),
+    s("ellipse", { cx: 4.4, cy: -3.2, rx: 2.6, ry: 2.6, class: "radar__robot-eye" })
+  );
+  const gaze = s("g", { class: "radar__gaze" }, view, viewEdge, beam, robot);
+  // A glance toward someone who just appeared: a line that shows for a moment.
+  const glance = s("g", { class: "radar__glance" }, s("line", { x1: 0, y1: -15, x2: 0, y2: -(OUTER - 4) }), s("circle", { cy: -(OUTER - 4), r: 2.4 }));
   const svg = s(
     "svg",
     { class: "radar__svg", viewBox: "-128 -128 256 256", role: "img", "aria-label": "Top-down view around Reachy Mini" },
@@ -551,8 +575,6 @@ function buildField() {
       )
     ),
     s("circle", { r: OUTER, class: "radar__disc" }),
-    s("path", { d: `M0 0L${lx} ${ly}A${OUTER} ${OUTER} 0 0 1 ${rx} ${ry}Z`, class: "radar__view", fill: `url(#${gradientId})` }),
-    s("path", { d: `M${lx} ${ly}L0 0L${rx} ${ry}`, class: "radar__view-edge" }),
     s("circle", { r: RINGS.close, class: "radar__ring" }),
     s("circle", { r: RINGS.mid, class: "radar__ring" }),
     s("circle", { r: OUTER, class: "radar__ring radar__ring--outer" }),
@@ -563,16 +585,40 @@ function buildField() {
     s("text", { x: 0, y: OUTER + 18, class: "radar__compass" }, "Behind"),
     s("text", { x: -OUTER - 15, y: 3, class: "radar__compass radar__compass--side" }, "Left"),
     s("text", { x: OUTER + 16, y: 3, class: "radar__compass radar__compass--side" }, "Right"),
+    glance,
     tracksLayer,
-    s(
-      "g",
-      { class: "radar__robot" },
-      s("circle", { r: 12, class: "radar__robot-body" }),
-      s("ellipse", { cx: -4.4, cy: -3.2, rx: 2.6, ry: 2.6, class: "radar__robot-eye" }),
-      s("ellipse", { cx: 4.4, cy: -3.2, rx: 2.6, ry: 2.6, class: "radar__robot-eye" })
-    )
+    gaze
   );
+  view.setAttribute("fill", `url(#${gradientId})`);
   const el = h("div", { class: "radar", dataset: { state: "loading" } }, svg);
+
+  /* The gaze: an unwrapped angle, so a turn across behind goes the short way, like the tracks. */
+  let gazeAngle = 0;
+  let gazeHalf = HALF_VIEW;
+  function setGaze(direction) {
+    const yaw = Number(direction?.yaw) || 0;
+    gazeAngle += wrap(yaw - gazeAngle);
+    gaze.style.transform = `rotate(${(-gazeAngle).toFixed(2)}deg)`;
+    const half = Math.round(Math.min(70, Math.max(25, (Number(direction?.width) || HALF_VIEW * 2) / 2)));
+    if (half !== gazeHalf) {
+      gazeHalf = half;
+      const [d, e] = wedge(half);
+      view.setAttribute("d", d);
+      viewEdge.setAttribute("d", e);
+    }
+    svg.setAttribute("aria-label", direction ? `Top-down view around Reachy Mini, looking ${sideOf(yaw)}` : "Top-down view around Reachy Mini");
+  }
+
+  let glanceShown = 0;
+  let glanceTimer = 0;
+  function showGlance(last) {
+    if (!last || last.number === glanceShown || Number(last.seconds_ago) > 6) return;
+    glanceShown = last.number;
+    glance.style.transform = `rotate(${(-(Number(last.yaw) || 0)).toFixed(2)}deg)`;
+    glance.classList.add("is-showing");
+    clearTimeout(glanceTimer);
+    glanceTimer = setTimeout(() => glance.classList.remove("is-showing"), GLANCE_SHOW_MS);
+  }
 
   /** id -> {node, angle (unwrapped, so a move across behind turns the short way), leaving timer} */
   const nodes = new Map();
@@ -647,5 +693,12 @@ function buildField() {
     if (node.label.textContent !== track.label) node.label.textContent = track.label;
   }
 
-  return { el, update };
+  return { el, update, setGaze, showGlance };
+}
+
+/** "straight ahead", "20° left", "35° right". */
+function sideOf(yaw) {
+  const deg = Math.round(Math.abs(yaw));
+  if (deg < 5) return "straight ahead";
+  return `${deg}° ${yaw > 0 ? "left" : "right"}`;
 }
