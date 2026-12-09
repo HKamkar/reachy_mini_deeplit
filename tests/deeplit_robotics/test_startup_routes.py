@@ -41,35 +41,24 @@ def _call(rpc: JsonRpcServer, method: str, params: dict[str, Any] | None = None)
     return asyncio.run(rpc._methods[method](params or {}))
 
 
-def test_the_app_name_is_the_one_the_daemon_knows() -> None:
-    """The daemon names an app by its entry point in pyproject.toml."""
+def test_the_switch_shows_whether_the_robot_starts_this_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On only when this app is the startup app; another app shows its name."""
+    for startup_app, enabled in ((None, False), (APP_NAME, True), ("reachy_mini_conversation_app", False)):
+        rpc = _methods(monkeypatch, FakeDaemon(startup_app))
+        assert _call(rpc, "startup.config") == {"available": True, "enabled": enabled, "startup_app": startup_app}
+
+
+def test_on_makes_this_app_the_startup_app_and_off_clears_only_this_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On replaces Pollen's app under the name the daemon knows; off clears it, leaving another app's choice alone."""
     from importlib.metadata import entry_points
 
     assert APP_NAME in {entry.name for entry in entry_points(group="reachy_mini_apps")}
-
-
-@pytest.mark.parametrize(
-    ("startup_app", "enabled"), [(None, False), (APP_NAME, True), ("reachy_mini_conversation_app", False)]
-)
-def test_the_switch_shows_whether_the_robot_starts_this_app(
-    monkeypatch: pytest.MonkeyPatch, startup_app: str | None, enabled: bool
-) -> None:
-    """On only when this app is the startup app; another app shows its name."""
-    rpc = _methods(monkeypatch, FakeDaemon(startup_app))
-    assert _call(rpc, "startup.config") == {"available": True, "enabled": enabled, "startup_app": startup_app}
-
-
-def test_on_makes_this_app_the_startup_app_in_place_of_pollens(monkeypatch: pytest.MonkeyPatch) -> None:
-    """On replaces whatever the robot started before, Pollen's conversation app by default."""
     daemon = FakeDaemon("reachy_mini_conversation_app")
     rpc = _methods(monkeypatch, daemon)
 
     assert _call(rpc, "startup.set_enabled", {"enabled": True})["enabled"] is True
     assert daemon.puts == [APP_NAME]
 
-
-def test_off_clears_only_this_app(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Off clears the startup app when it is this one; another app's choice is left alone."""
     ours = FakeDaemon(APP_NAME)
     assert _call(_methods(monkeypatch, ours), "startup.set_enabled", {"enabled": False})["enabled"] is False
     assert ours.puts == [None]
@@ -86,10 +75,3 @@ def test_an_older_robot_without_a_startup_app_says_so(monkeypatch: pytest.Monkey
     assert _call(rpc, "startup.config") == {"available": False, "enabled": False, "startup_app": None}
     with pytest.raises(JsonRpcError, match="update it first"):
         _call(rpc, "startup.set_enabled", {"enabled": True})
-
-
-def test_enabled_must_be_true_or_false(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Anything but a boolean is refused."""
-    rpc = _methods(monkeypatch, FakeDaemon(None))
-    with pytest.raises(JsonRpcError, match="true or false"):
-        _call(rpc, "startup.set_enabled", {"enabled": "yes"})

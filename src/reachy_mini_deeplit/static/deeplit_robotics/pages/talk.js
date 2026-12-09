@@ -4,7 +4,7 @@
  * Audio runs on the robot: this page only shows it and mutes or unmutes the robot's microphone.
  */
 
-import { h, useStyle } from "../core/dom.js";
+import { WIDE_SCREEN, h, useStyle } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { call, connection, describeError, listen } from "../core/rpc.js";
 import { accessory, accessoryChange, personality, refreshPersonality } from "../core/robot.js";
@@ -187,17 +187,35 @@ export async function mount({ root, signal, navigate }) {
     if (next) setState(next);
   }, signal);
 
-  /* Voice levels drive the rings. */
+  /* Voice levels drive the rings: written onto the four elements that move, once a frame at most, and only when the
+     change is big enough to see (a level arrives 15 times a second while anyone talks). */
+  const movers = [...presence.querySelectorAll(".presence__halo, .presence__ring")];
+  const levels = { user: 0, robot: 0 };
+  const shown = { user: 0, robot: 0 };
+  let frame = 0;
   let restTimer = 0;
+  function paintLevels() {
+    frame = 0;
+    for (const role of ["user", "robot"]) {
+      if (Math.abs(levels[role] - shown[role]) < 0.01) continue;
+      shown[role] = levels[role];
+      const value = levels[role].toFixed(2);
+      for (const el of movers) el.style.setProperty(`--${role}`, value);
+    }
+  }
+  function setLevel(role, value) {
+    levels[role] = value;
+    if (!frame) frame = requestAnimationFrame(paintLevels);
+  }
   listen("conversation.level", ({ role, rms }) => {
-    const level = Math.max(0, Math.min(1, Number(rms) || 0));
-    presence.style.setProperty(role === "assistant" ? "--robot" : "--user", level.toFixed(3));
+    setLevel(role === "assistant" ? "robot" : "user", Math.max(0, Math.min(1, Number(rms) || 0)));
     clearTimeout(restTimer);
     restTimer = setTimeout(() => {
-      presence.style.setProperty("--robot", "0");
-      presence.style.setProperty("--user", "0");
+      setLevel("robot", 0);
+      setLevel("user", 0);
     }, LEVEL_REST_MS);
   }, signal);
+  signal.addEventListener("abort", () => cancelAnimationFrame(frame), { once: true });
 
   /* Transcript */
   let lastSeq = 0;
@@ -472,7 +490,7 @@ export async function mount({ root, signal, navigate }) {
   }
 
   /* Phone: the log opens in a sheet; it goes back to its column when the sheet closes. */
-  const wide = matchMedia("(min-width: 992px)");
+  const wide = matchMedia(WIDE_SCREEN);
   let logOpen = false;
   function openLog() {
     logOpen = true;

@@ -40,8 +40,8 @@ from pollen app in future").
   to serve. It is reached at `http://reachy-mini.local:7860` (plain http on the home network), can be added to a
   phone's home screen, and is also embedded in Pollen's desktop Reachy Mini app (which passes `?theme=dark|light`).
 - Pages: Talk (live state of the conversation, microphone, conversation log, personality, language), Personalities,
-  Tools, Settings (connection, voice, speech, movement, deeplit® Robotics services, start with the robot), Memory,
-  Speakers, Vision, Accessory (only with an NFC reader).
+  Memory, Vision, Settings (connection, deeplit® Robotics services, voices in the room, speech, movement, tools and
+  tool sources, start with the robot), Accessory (only with an NFC reader).
 - About 50 JSON-RPC methods and three pushed events (`conversation.activity`, `conversation.personality`, `rfid.tag`).
 
 ## Capabilities and Constraints

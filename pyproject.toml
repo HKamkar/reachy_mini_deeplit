@@ -89,6 +89,8 @@ where = ["src"]
 reachy_mini_deeplit = [
   "static/**/*",
   ".env.example",
+  # The owner's private personalities: present only in the private Space's upload (scripts/release.py).
+  "deeplit_robotics/extras/**/*",
 ]
 reachy_mini_deeplit_data = [
   "profiles/**/*.md",
@@ -96,6 +98,22 @@ reachy_mini_deeplit_data = [
 # Live vision's private package and its model: added by scripts/release.py to the private Space's upload only.
 deeplit_vision = [
   "models/*.onnx",
+]
+
+[tool.setuptools.exclude-package-data]
+# The web app's developer guide stays in the repo; the robot does not need it.
+reachy_mini_deeplit = ["static/deeplit_robotics/GUIDE.md"]
+
+[tool.pytest.ini_options]
+# What `pytest` (and scripts/release.py) runs: our own tests, plus the few of Pollen's that guard what we hook into or
+# ship (the wheel's path limit, tool loading, deleting a personality). Pollen's other tests stay in tests/, untouched,
+# so their updates merge cleanly; run them on purpose with `pytest tests/`. (Owner, 2026-12-09: too many tests for
+# the project's scope.)
+testpaths = [
+  "tests/deeplit_robotics",
+  "tests/test_profile_paths.py",
+  "tests/test_external_loading.py",
+  "tests/test_personality_delete.py",
 ]
 
 [tool.ruff]

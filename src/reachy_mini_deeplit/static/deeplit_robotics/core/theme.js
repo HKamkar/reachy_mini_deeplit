@@ -20,7 +20,8 @@ function saved() {
 /** "system", "dark" or "light". */
 export const themeChoice = observable(saved());
 
-function apply(choice) {
+/** Show a theme ("system", "dark" or "light") without saving it as the owner's choice. */
+export function applyTheme(choice) {
   const forced = new URLSearchParams(location.search).get("theme");
   const theme = forced === "dark" || forced === "light" ? forced : choice;
   if (theme === "system") delete document.documentElement.dataset.theme;
@@ -33,8 +34,8 @@ function apply(choice) {
 }
 
 export function startTheme() {
-  themeChoice.watch(apply);
-  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => apply(themeChoice.get()));
+  themeChoice.watch(applyTheme);
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => applyTheme(themeChoice.get()));
 }
 
 export function setTheme(choice) {

@@ -4,12 +4,13 @@
  * 992 px, a menu button with a full-screen sheet below that.
  */
 
-import { h } from "../core/dom.js";
+import { WIDE_SCREEN, h } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { connection } from "../core/rpc.js";
 import { currentRoute } from "../core/router.js";
 import { accessory } from "../core/robot.js";
 import { segmented } from "./controls.js";
+import { brandMark } from "./layout.js";
 import { setTheme, themeChoice } from "../core/theme.js";
 
 /** The menu: every page, in order. `when` hides an item until the robot has what it needs. */
@@ -18,7 +19,6 @@ export const MENU = Object.freeze([
   { name: "personalities", path: "#/personalities", label: "Personalities", icon: "personalities", hint: "Who the robot is, its voice and language" },
   { name: "memory", path: "#/memory", label: "Memory", icon: "memory", hint: "What each personality remembers" },
   { name: "vision", path: "#/vision", label: "Vision", icon: "vision", hint: "Camera, live vision and who can see" },
-  { name: "tools", path: "#/tools", label: "Tools", icon: "tools", hint: "What the robot can do, and tool sources" },
   { name: "settings", path: "#/settings", label: "Settings", icon: "settings", hint: "Connection, voices, speech, movement, services" },
   {
     name: "accessory",
@@ -51,8 +51,7 @@ export function mountShell(root) {
       h(
         "a",
         { class: "brand", href: "#/", "aria-label": "deeplit® Robotics, Reachy Mini: Talk" },
-        h("span", { class: "brand__logo", "aria-hidden": "true" }),
-        h("span", { class: "brand__text", "aria-hidden": "true" }, h("span", { class: "brand__product" }, "Robotics"), h("span", { class: "brand__robot" }, "Reachy Mini"))
+        ...brandMark()
       ),
       nav,
       h("div", { class: "topbar__end" }, status, menuButton)
@@ -88,7 +87,9 @@ export function mountShell(root) {
   }
 
   let sheet = null;
-  function openMenu() {
+  // Opened from the keyboard (a click with no pointer), focus goes to the current page's row, ring and all; opened by
+  // touch or mouse, to the sheet itself, so Safari draws no ring nobody asked for.
+  function openMenu(event) {
     const route = currentRoute.get();
     const list = h(
       "ul",
@@ -122,14 +123,15 @@ export function mountShell(root) {
     );
     sheet = h(
       "dialog",
-      { class: "menu-sheet", "aria-label": "Menu" },
+      { class: "menu-sheet", "aria-label": "Menu", tabindex: "-1" },
       h(
         "div",
         { class: "menu-sheet__panel" },
         h(
           "div",
           { class: "menu-sheet__head" },
-          h("span", { class: "brand__logo", "aria-hidden": "true" }),
+          // The header's mark, in the same place, so the menu covers it exactly.
+          h("span", { class: "brand", "aria-hidden": "true" }, ...brandMark()),
           h("button", { type: "button", class: "icon-btn", "aria-label": "Close menu", onClick: () => closeMenu() }, icon("x", { size: 20 }))
         ),
         h("nav", { "aria-label": "Main" }, list),
@@ -145,7 +147,8 @@ export function mountShell(root) {
     document.body.append(sheet);
     sheet.showModal();
     menuButton.setAttribute("aria-expanded", "true");
-    sheet.querySelector('[aria-current="page"]')?.focus();
+    if (event?.detail === 0) sheet.querySelector('[aria-current="page"]')?.focus();
+    else sheet.focus();
   }
   function closeMenu() {
     if (!sheet) return;
@@ -156,7 +159,7 @@ export function mountShell(root) {
   }
   menuButton.addEventListener("click", openMenu);
   // Leaving the phone layout with the menu open: close it.
-  matchMedia("(min-width: 992px)").addEventListener("change", (event) => event.matches && sheet?.close());
+  matchMedia(WIDE_SCREEN).addEventListener("change", (event) => event.matches && sheet?.close());
 
   currentRoute.watch(renderNav);
   accessory.watch(renderNav);

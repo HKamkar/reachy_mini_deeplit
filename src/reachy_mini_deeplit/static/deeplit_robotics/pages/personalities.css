@@ -130,8 +130,6 @@
     width: 56px;
     height: 56px;
     border-radius: 50%;
-    background: linear-gradient(90deg, var(--field) 0%, var(--field-hover) 50%, var(--field) 100%) 0 0 / 200% 100%;
-    animation: shimmer 1.4s linear infinite;
   }
 
   /* After switching: who is talking, and the way to Talk */

@@ -4,14 +4,14 @@
  * (voices.list) and tools (profile_tools.*). The Vision page owns the seeing tools; the editor keeps them as they are.
  */
 
-import { h, useStyle } from "../core/dom.js";
+import { h, scrollToEl, useStyle } from "../core/dom.js";
 import { call, describeError } from "../core/rpc.js";
 import { personality, refreshPersonality } from "../core/robot.js";
 import { avatarFor, personalityName } from "../core/format.js";
 import { button, field, iconButton, input, select, textarea } from "../ui/controls.js";
 import { actions, avatar, chip, empty, notice, pageHeader, skeleton } from "../ui/layout.js";
 import { confirm, openSheet, spinner, toast } from "../ui/overlay.js";
-import { toolPicker } from "./tools.js";
+import { toolPicker } from "./settings-tools.js";
 
 const NAME_PATTERN = /^[a-zA-Z0-9_-]+$/;
 const USER_PREFIX = "user_personalities/";
@@ -38,7 +38,7 @@ const isOwn = (name) => name.startsWith(USER_PREFIX);
 export async function mount({ root, signal, navigate }) {
   await Promise.all([
     useStyle("/static/deeplit_robotics/pages/personalities.css"),
-    useStyle("/static/deeplit_robotics/pages/tools.css"),
+    useStyle("/static/deeplit_robotics/pages/settings-tools.css"),
   ]);
 
   const state = { items: null, current: null, startup: null, locked: false, lockedTo: null, applying: null };
@@ -51,7 +51,7 @@ export async function mount({ root, signal, navigate }) {
     "div",
     { class: "pgrid", role: "list", "aria-label": "Personalities" },
     Array.from({ length: 6 }, () =>
-      h("div", { class: "pcard pcard--loading", "aria-hidden": "true" }, h("span", { class: "pcard__ghost" }), skeleton(3))
+      h("div", { class: "pcard pcard--loading", "aria-hidden": "true" }, h("span", { class: "pcard__ghost shimmer" }), skeleton(3))
     )
   );
 
@@ -165,7 +165,7 @@ export async function mount({ root, signal, navigate }) {
       iconButton("tools", `Tools for ${label}`, {
         variant: "ghost",
         size: 18,
-        onClick: () => navigate(`#/tools?profile=${encodeURIComponent(item.name)}&from=personalities`),
+        onClick: () => navigate(`#/settings?tools=${encodeURIComponent(item.name)}`),
       })
     );
     if (editable) tools.push(iconButton("edit", `Edit ${label}`, { variant: "ghost", size: 18, onClick: () => openEditor(item) }));
@@ -233,7 +233,7 @@ export async function mount({ root, signal, navigate }) {
     );
     applied.hidden = false;
     go.focus({ preventScroll: true });
-    applied.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    scrollToEl(applied, "nearest");
   }
 
   async function makeStartup(item, control) {

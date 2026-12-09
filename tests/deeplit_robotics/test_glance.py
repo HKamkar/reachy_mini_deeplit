@@ -84,8 +84,8 @@ def test_the_glance_goes_out_holds_and_comes_back_with_the_body_still() -> None:
     assert antennas.tolist() == [0.1, -0.1]
 
 
-def test_a_person_who_appears_gets_one_glance_then_a_pause() -> None:
-    """Only people, only once per pause; someone already in front gets none."""
+def test_a_person_who_appears_gets_one_glance_only_when_the_robot_is_free() -> None:
+    """Only people, once per pause, not in front; never under head tracking, the page's switch or a blind personality."""
     glancer, manager, clock = _glancer()
     glancer.on_update(_appeared("laptop", 40.0))
     assert manager.gestures == []
@@ -96,17 +96,10 @@ def test_a_person_who_appears_gets_one_glance_then_a_pause() -> None:
     glancer.on_update(_appeared("person", 4.0))
     assert len(manager.gestures) == 1, "already nearly in front"
 
-
-def test_no_glance_while_head_tracking_owns_the_head_or_when_not_allowed() -> None:
-    """The daemon's head tracking, the page's switch, or a personality that does not see: no glance."""
     glancer, manager, _ = _glancer()
     manager._head_tracking = True
     assert not glancer.glance(40.0, 0.0)
     glancer, manager, _ = _glancer(allowed=False)
     assert not glancer.glance(40.0, 0.0) and manager.gestures == []
-
-
-def test_pollens_movement_manager_still_keeps_the_head_tracking_switch() -> None:
-    """The glancer reads MovementManager._head_tracking; this fails if Pollen renames it."""
-    manager = MovementManager(current_robot=MagicMock())
-    assert manager._head_tracking is False
+    # The glancer reads MovementManager._head_tracking; this fails if Pollen renames it.
+    assert MovementManager(current_robot=MagicMock())._head_tracking is False

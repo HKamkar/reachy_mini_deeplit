@@ -1,8 +1,5 @@
 """Which voice spoke each turn: the voice prints, the voices told apart in memory, and the turns of a session."""
 
-import io
-import wave
-import asyncio
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -13,56 +10,13 @@ import pytest
 from realtime_fakes import VOICE_A, VOICE_B, FakePrints, event
 
 from reachy_mini_deeplit.deeplit_robotics import speakers as speakers_mod
-from reachy_mini_deeplit.deeplit_robotics.settings import settings
 from reachy_mini_deeplit.deeplit_robotics.speakers import (
     Heard,
-    MicRing,
     SpeakerTurns,
     SpeakerTracker,
     RecognitionError,
     RecognitionClient,
-    wav_bytes,
-    client_from_config,
 )
-
-
-# ---- microphone ring
-def test_ring_cuts_a_turn_by_session_sample_position_across_frames() -> None:
-    """Ring cuts a turn by session sample position across frames."""
-    ring = MicRing(seconds=1.0)
-    for value in range(5):
-        ring.append(np.full(1600, value, np.int16))  # five 0.1 s frames
-
-    turn = ring.cut(1500, 3300)
-
-    assert ring.total == 8000
-    assert turn.size == 1800
-    assert (turn[0], turn[100], turn[-1]) == (0, 1, 2)
-
-
-def test_ring_keeps_only_its_capacity_and_cuts_what_is_left() -> None:
-    """Ring keeps only its capacity and cuts what is left."""
-    ring = MicRing(seconds=0.5)  # 8000 samples
-    for value in range(10):
-        ring.append(np.full(1600, value, np.int16))
-
-    assert ring.cut(0, 16000).size <= 9600
-    assert ring.cut(14400, 16000)[0] == 9
-    assert ring.cut(0, 100).size == 0
-
-
-def test_ring_restarts_its_clock_for_a_new_session() -> None:
-    """Ring restarts its clock for a new session."""
-    ring = MicRing()
-    ring.append(np.ones(320, np.int16))
-    ring.reset()
-    assert (ring.total, ring.cut(0, 320).size) == (0, 0)
-
-
-def test_wav_bytes_is_16khz_mono_16bit() -> None:
-    """Wav bytes is 16khz mono 16bit."""
-    with wave.open(io.BytesIO(wav_bytes(np.arange(160, dtype=np.int16)))) as wav:
-        assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth(), wav.getnframes()) == (16000, 1, 2, 160)
 
 
 # ---- the client
@@ -90,13 +44,6 @@ async def test_a_turn_goes_up_as_wav_with_the_key_and_a_print_comes_back() -> No
 
 
 @pytest.mark.asyncio
-async def test_too_little_speech_gives_no_print() -> None:
-    """The service answers without numbers for a turn under a second of speech."""
-    client = _client(lambda _r: httpx.Response(200, json={"embedding": None, "speech_seconds": 0.4}))
-    assert await client.voiceprint(b"RIFF") == (None, 0.4)
-
-
-@pytest.mark.asyncio
 async def test_a_refused_key_and_an_unreachable_service_are_plain_errors() -> None:
     """Both stop the voice print and say why."""
     with pytest.raises(RecognitionError, match="refused the API key"):
@@ -109,36 +56,11 @@ async def test_a_refused_key_and_an_unreachable_service_are_plain_errors() -> No
         await _client(down).voiceprint(b"RIFF")
 
 
-def test_the_conversation_gets_a_client_only_while_voices_are_told_apart() -> None:
-    """The services set up and the Speakers switch on; either missing, no voice prints."""
-    settings.services_url, settings.services_api_key, settings.speakers_enabled = "https://r", "k" * 32, True
-    assert client_from_config() is not None
-    settings.speakers_enabled = False
-    assert client_from_config() is None
-
-
 # ---- telling voices apart
 def _voice(angle_deg: float) -> np.ndarray:
     """Return a unit print at an angle in a plane: two prints' cosine is the cosine of their angle difference."""
     angle = np.radians(angle_deg)
     return np.array([np.cos(angle), np.sin(angle), 0.0], dtype=np.float32)
-
-
-def test_the_first_voice_is_speaker_1_and_comes_back_as_speaker_1() -> None:
-    """A first voice starts the numbering; the same voice later keeps its number."""
-    tracker = SpeakerTracker()
-    first = tracker.hear(_voice(0), now=0)
-    again = tracker.hear(_voice(10), now=1)  # cosine 0.98
-    assert (first.number, first.new, again.number, again.new) == (1, True, 1, False)
-
-
-def test_a_clearly_different_voice_becomes_the_next_speaker() -> None:
-    """Far from every voice heard: a new number."""
-    tracker = SpeakerTracker()
-    tracker.hear(_voice(0), now=0)
-    other = tracker.hear(_voice(80), now=1)  # cosine 0.17
-    assert (other.number, other.new) == (2, True)
-    assert tracker.hear(_voice(85), now=2).number == 2
 
 
 def test_in_between_is_not_sure_and_teaches_nothing() -> None:
@@ -150,76 +72,6 @@ def test_in_between_is_not_sure_and_teaches_nothing() -> None:
     assert (unsure.number, unsure.reason) == (None, "unsure")
     assert unsure.label is None and unsure.note() is None
     assert np.allclose(tracker.voices[0].centre, centre) and len(tracker.voices) == 1
-
-
-def test_a_voice_close_to_two_speakers_is_not_sure() -> None:
-    """Without a clear lead over the second voice, no number is given."""
-    tracker = SpeakerTracker()
-    tracker.hear(_voice(0), now=0)
-    tracker.hear(_voice(90), now=1)
-    assert tracker.hear(_voice(45), now=2).number is None  # 0.71 to both
-
-
-def test_at_most_four_speakers() -> None:
-    """A fifth different voice is not sure, not Speaker 5."""
-    tracker = SpeakerTracker()
-    for index, angle in enumerate((0, 90, 180, 270)):
-        assert tracker.hear(_voice(angle), now=index).new
-    assert tracker.hear(np.array([0, 0, 1.0], dtype=np.float32), now=5).number is None
-    assert len(tracker.voices) == speakers_mod.MAX_SPEAKERS
-
-
-def test_voices_are_forgotten_on_start_over_and_after_a_long_quiet_spell() -> None:
-    """New people come in: numbering starts again."""
-    tracker = SpeakerTracker()
-    tracker.hear(_voice(0), now=0)
-    tracker.hear(_voice(90), now=1)
-    tracker.reset()
-    assert tracker.hear(_voice(90), now=2).number == 1
-    later = tracker.hear(_voice(0), now=2 + speakers_mod.FORGET_AFTER_S + 1)
-    assert (later.number, later.new) == (1, True)
-
-
-def test_labels_and_notes() -> None:
-    """The Talk view shows "Speaker 2"; the model hears it is speaking, and when the voice is new."""
-    assert Heard(2).label == "Speaker 2"
-    assert Heard(2).note() == "Speaker 2 is speaking."
-    assert Heard(3, new=True).note() == "Speaker 3 is speaking: a voice not heard before in this conversation."
-
-
-def test_a_short_turn_joins_a_known_voice_only_when_clearly_close_and_ahead() -> None:
-    """Under a second of speech: join, never start a new voice, never move a voice's average."""
-    tracker = SpeakerTracker()
-    tracker.hear(_voice(0), now=0)
-    tracker.hear(_voice(90), now=1)
-    centre = tracker.voices[0].centre.copy()
-
-    between = tracker.hear(_voice(45), speech_seconds=0.7, now=2)  # 0.71 to both: no lead
-    joined = tracker.hear(_voice(10), speech_seconds=0.7, now=3)  # 0.98 vs 0.17: clearly Speaker 1
-    stranger = tracker.hear(np.array([0, 0, 1.0], dtype=np.float32), speech_seconds=0.7, now=4)
-
-    assert (between.number, between.reason) == (None, "short_unsure")
-    assert (joined.number, joined.new) == (1, False)
-    assert (stranger.number, stranger.reason) == (None, "short_unsure")
-    assert len(tracker.voices) == 2 and np.allclose(tracker.voices[0].centre, centre)
-
-
-def test_with_one_voice_known_a_short_turn_must_be_as_close_as_a_full_one() -> None:
-    """Nothing to lead with a single voice: a short turn joins only above SAME_VOICE."""
-    tracker = SpeakerTracker()
-    tracker.hear(_voice(0), now=0)
-    assert tracker.hear(_voice(62), speech_seconds=0.8, now=1).number is None  # 0.47
-    assert tracker.hear(_voice(20), speech_seconds=0.8, now=2).number == 1  # 0.94
-
-
-def test_full_and_unsure_turns_say_why() -> None:
-    """In between: not sure; a fifth voice: four heard already."""
-    tracker = SpeakerTracker()
-    tracker.hear(_voice(0), now=0)
-    assert tracker.hear(_voice(61), now=1).reason == "unsure"
-    for index, angle in enumerate((90, 180, 270)):
-        tracker.hear(_voice(angle), now=2 + index)
-    assert tracker.hear(np.array([0, 0, 1.0], dtype=np.float32), now=9).reason == "full"
 
 
 # ---- the turns of a session
@@ -297,41 +149,6 @@ async def test_a_reply_that_waits_gets_the_note_right_after_the_users_words(monk
 
 
 @pytest.mark.asyncio
-async def test_only_the_newest_turn_gets_the_reply(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Someone spoke again while the voice print was on its way: that newer turn answers both."""
-    turns, _, connection = _turns(monkeypatch, VOICE_A, holds_replies=True, delay=0.05)
-    turns.on_event(event("input_audio_buffer.speech_started"))
-    _speak(turns, 2.0)
-    turns.on_event(event("input_audio_buffer.speech_stopped"))
-    waiting = asyncio.create_task(turns.note_before_reply("item-1"))
-    turns.on_event(event("input_audio_buffer.speech_started", item_id="item-2"))
-
-    assert await waiting is False
-    connection.conversation.item.create.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(("prints", "reason"), [((None,), "too little speech to tell"), ((), "unavailable")])
-async def test_no_number_means_no_note_but_the_reply_goes_ahead(
-    monkeypatch: pytest.MonkeyPatch, prints: tuple[None, ...], reason: str
-) -> None:
-    """Too little speech, or the service down: the turn says why, and the robot still answers."""
-    turns, service, connection = _turns(monkeypatch, *prints, holds_replies=True)
-    if not prints:
-
-        async def down(_audio: bytes) -> tuple[np.ndarray, float]:
-            raise RecognitionError("the voice-print service could not be reached")
-
-        service.voiceprint = down
-    heard = await _turn(turns, "item-1")
-
-    assert await turns.note_before_reply("item-1") is True
-    connection.conversation.item.create.assert_not_awaited()
-    assert heard is not None and heard.number is None
-    assert reason.split()[0] in str(heard.transcript_fields().get("speaker_reason"))
-
-
-@pytest.mark.asyncio
 async def test_without_waiting_the_note_follows_the_reply_and_a_refusal_stops_the_notes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -352,18 +169,6 @@ async def test_without_waiting_the_note_follows_the_reply_and_a_refusal_stops_th
     await _turn(turns, "item-2")
     connection.conversation.item.create.assert_not_awaited()
     assert turns.on_event(event("error")) is False  # other errors are the handler's to show
-
-
-@pytest.mark.asyncio
-async def test_with_voices_off_nothing_is_kept_or_asked(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No client: no audio kept, no turn identified, no speaker for the Talk view."""
-    monkeypatch.setattr(speakers_mod, "client_from_config", lambda: None)
-    turns = SpeakerTurns(lambda: None, holds_replies=True)
-    turns.start_session()
-
-    assert not turns.replies_wait
-    assert await _turn(turns, "item-1") is None
-    assert not turns.pending("item-1")
 
 
 @pytest.mark.asyncio

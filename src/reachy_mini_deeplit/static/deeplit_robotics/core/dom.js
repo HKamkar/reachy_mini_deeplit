@@ -90,3 +90,12 @@ export function uid(prefix = "ui") {
   counter += 1;
   return `${prefix}-${counter}`;
 }
+
+/** The one breakpoint where the layout changes (menu becomes a bar, columns appear); CSS media queries repeat 992px. */
+export const WIDE_SCREEN = "(min-width: 992px)";
+
+/** Scroll an element into view, smoothly unless the person asked for less motion. */
+export function scrollToEl(el, block = "start") {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block });
+}

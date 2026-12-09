@@ -85,69 +85,13 @@ async def test_one_address_and_key_for_all_services_saved_from_settings(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_new_services_settings_reconnect_deeplit_voice_with_the_speakers_off(tmp_path: Path) -> None:
-    """Deeplit voice is reached at the services address with their key: a change must reopen its session."""
-    config.HF_REALTIME_CONNECTION_MODE = "deeplit"
-    settings.services_url, settings.services_api_key, settings.speakers_enabled = (
-        "https://old.example",
-        "o" * 32,
-        False,
-    )
-    methods, restart = _services_rpc(tmp_path)
-
-    await methods["services.set_config"]({"api_key": "n" * 32})
-
-    restart.assert_awaited_once_with("services_settings_changed")
-
-
-@pytest.mark.asyncio
-async def test_new_services_settings_leave_other_modes_alone_with_the_speakers_off(tmp_path: Path) -> None:
-    """Nothing in a Hugging Face or Azure session uses the services while voices are not told apart."""
-    settings.services_url, settings.services_api_key, settings.speakers_enabled = (
-        "https://old.example",
-        "o" * 32,
-        False,
-    )
-    methods, restart = _services_rpc(tmp_path)
-
-    await methods["services.set_config"]({"api_key": "n" * 32})
-
-    restart.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("params", [{"url": "http://plain"}, {"api_key": "short"}])
-async def test_bad_services_settings_are_refused(tmp_path: Path, params: dict[str, Any]) -> None:
-    """Only https addresses and real keys."""
-    methods, _ = _services_rpc(tmp_path)
-    with pytest.raises(services_mod.JsonRpcError):
-        await methods["services.set_config"](params)
-
-
-@pytest.mark.asyncio
-async def test_check_needs_the_services_set_up(tmp_path: Path) -> None:
-    """Without an address and key Settings says what to do."""
-    settings.services_url, settings.services_api_key = None, None
-    methods, _ = _services_rpc(tmp_path)
-    with pytest.raises(services_mod.JsonRpcError, match="Set the services"):
-        await methods["services.check"]({})
-
-
-@pytest.mark.asyncio
-async def test_start_over_from_the_page_reaches_the_handler(tmp_path: Path) -> None:
-    """The page's Start over button forgets the voices in the running conversation."""
-    handler = MagicMock()
-    methods, _ = _speaker_rpc(tmp_path, handler)
-    assert await methods["speakers.reset"]({}) == {"reset": True}
-    handler.reset_voices.assert_called_once_with()
-
-
-@pytest.mark.asyncio
-async def test_the_speakers_page_reads_the_recent_turns(tmp_path: Path) -> None:
-    """speakers.recent hands over the handler's report, or an empty one with no conversation running."""
+async def test_start_over_and_the_recent_turns_from_the_page_reach_the_handler(tmp_path: Path) -> None:
+    """Start over forgets the running conversation's voices; speakers.recent hands over its report, or an empty one."""
     handler = MagicMock()
     handler.voices_report.return_value = {"voices": [{"number": 1, "turns": 3}], "turns": []}
     methods, _ = _speaker_rpc(tmp_path, handler)
+    assert await methods["speakers.reset"]({}) == {"reset": True}
+    handler.reset_voices.assert_called_once_with()
     assert await methods["speakers.recent"]({}) == {"voices": [{"number": 1, "turns": 3}], "turns": []}
     methods, _ = _speaker_rpc(tmp_path, None)
     assert await methods["speakers.recent"]({}) == {"voices": [], "turns": []}

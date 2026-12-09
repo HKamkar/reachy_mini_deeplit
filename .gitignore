@@ -74,3 +74,7 @@ external_content/profile_toolsets.json
 
 # Release notes generator output (utils/release_notes)
 .release-notes/
+
+# The owner's private personalities, copied here only to try them locally (scripts/release.py ships them to the
+# private Space): never in git.
+src/reachy_mini_deeplit/deeplit_robotics/extras/

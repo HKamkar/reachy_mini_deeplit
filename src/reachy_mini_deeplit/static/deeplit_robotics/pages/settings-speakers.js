@@ -4,7 +4,7 @@
  * Settings imports speakersSection() and places it; everything here ends with `signal`.
  */
 
-import { h, replace, useStyle } from "../core/dom.js";
+import { h, replace, scrollToEl, useStyle } from "../core/dom.js";
 import { call, describeError } from "../core/rpc.js";
 import { plural } from "../core/format.js";
 import { button, toggle } from "../ui/controls.js";
@@ -173,7 +173,7 @@ function toServices(event) {
     [...document.querySelectorAll(".section")].find((el) => el.id !== "voices" && /services/i.test(el.querySelector(".section__title")?.textContent || ""));
   if (!target) return;
   event.preventDefault();
-  target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  scrollToEl(target);
 }
 
 function table(turns) {

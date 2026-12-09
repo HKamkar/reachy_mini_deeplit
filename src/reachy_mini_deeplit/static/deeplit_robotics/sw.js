@@ -37,6 +37,7 @@ const SHELL = [
   `${APP}img/logo-on-dark.svg`,
   `${APP}img/logo-on-light.svg`,
   `${APP}img/symbol.svg`,
+  `${APP}img/mark.svg`,
 ];
 
 self.addEventListener("install", (event) => {

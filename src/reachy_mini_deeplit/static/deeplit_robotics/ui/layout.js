@@ -3,7 +3,7 @@
  * Pages compose these; no page invents its own container.
  */
 
-import { h } from "../core/dom.js";
+import { WIDE_SCREEN, h, scrollToEl } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 
 /** A page's title block: h1, a one-line lede, and optional actions on the right. */
@@ -142,4 +142,111 @@ export function grid(...children) {
 /** Form actions row: buttons and a notice. */
 export function actions(...children) {
   return h("div", { class: "actions" }, children);
+}
+
+/* Standard page layouts. Every page body is one of these; see library.html for each drawn live. */
+
+/** Sections one under another, evenly spaced: the plainest page body, and the column inside the others. */
+export function stack(...children) {
+  return h("div", { class: "stack" }, children);
+}
+
+/**
+ * A narrow side column beside a wide main one (controls beside what they control: the Vision page); stacked on a
+ * phone. side, main and lead are arrays of sections. `lead` opens the main column on a wide screen and comes first of
+ * all on a phone (what people open the page for); without it, the side column comes first.
+ */
+export function split({ lead, side = [], main = [], className } = {}) {
+  return h(
+    "div",
+    { class: ["split", lead && "split--lead", className] },
+    lead ? h("div", { class: "split__col split__col--lead" }, lead) : null,
+    h("div", { class: "split__col split__col--side" }, side),
+    h("div", { class: "split__col split__col--main" }, main)
+  );
+}
+
+/**
+ * A long page of sections with a sticky index beside them on a wide screen (Settings). index: a sectionIndex();
+ * main: the element holding the sections (a stack()).
+ */
+export function indexed(index, main) {
+  return h("div", { class: "indexed" }, index, main);
+}
+
+/**
+ * The index of a long page: one entry per section, the current one marked as the page scrolls. Buttons, not links:
+ * the address bar's # belongs to the router. entries: [{id, label}], each id a section's element id (sections may
+ * arrive later: call .refresh() then). .drop(id) removes an entry. Listeners end with `signal`. On a phone the index
+ * is hidden, and does nothing.
+ */
+export function sectionIndex(entries, { label, signal } = {}) {
+  const wide = matchMedia(WIDE_SCREEN);
+  const list = h(
+    "ol",
+    { class: "section-index__list", role: "list" },
+    entries.map(({ id, label: text }) =>
+      h(
+        "li",
+        {},
+        h(
+          "button",
+          {
+            type: "button",
+            class: "section-index__link",
+            dataset: { target: id },
+            onClick: () => {
+              const el = document.getElementById(id);
+              if (el) scrollToEl(el);
+            },
+          },
+          text
+        )
+      )
+    )
+  );
+  const nav = h("nav", { class: "section-index", "aria-label": label }, list);
+
+  // The current section: the last one whose top has passed a line under the header (the last one at the bottom).
+  let current = null;
+  function mark() {
+    frame = 0;
+    if (!wide.matches) return;
+    const line = 140;
+    const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+    let next = null;
+    for (const { id } of entries) {
+      const el = document.getElementById(id);
+      if (el && (!next || atBottom || el.getBoundingClientRect().top <= line)) next = id;
+    }
+    if (next === current) return;
+    list.querySelector(`[data-target="${current}"]`)?.removeAttribute("aria-current");
+    list.querySelector(`[data-target="${next}"]`)?.setAttribute("aria-current", "true");
+    current = next;
+  }
+  let frame = 0;
+  const refresh = () => {
+    if (!frame) frame = requestAnimationFrame(mark);
+  };
+  window.addEventListener("scroll", refresh, { passive: true, signal });
+  wide.addEventListener("change", refresh, { signal });
+  nav.refresh = refresh;
+  nav.drop = (id) => list.querySelector(`[data-target="${id}"]`)?.parentElement.remove();
+  return nav;
+}
+
+/**
+ * The logo with "Robotics" (and the robot beneath, unless `robot` is null) beside it: the app's mark, in a `.brand`
+ * container. The header, the phone menu, the sign-in page and the library use it.
+ */
+export function brandMark({ robot = "Reachy Mini" } = {}) {
+  return [
+    h("span", { class: "brand__logo", "aria-hidden": "true" }),
+    h(
+      "span",
+      { class: "brand__text", "aria-hidden": "true" },
+      h("span", { class: "brand__product" }, "Robotics"),
+      robot ? h("span", { class: "brand__robot" }, robot) : null
+    ),
+  ];
 }

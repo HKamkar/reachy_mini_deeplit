@@ -110,7 +110,7 @@ def register_deeplit_robotics_methods(console: "LocalStream", rpc: JsonRpcServer
             refresh_instructions=console._refresh_instructions,
             forget_live_conversation=console._conversation_panel.forget,
         )
-        register_app_routes(console._settings_app, APP_VERSION)
+        register_app_routes(console._settings_app, APP_VERSION, instance_path)
         register_services_methods(rpc, instance_path=instance_path, restart=console.request_backend_restart)
         register_startup_methods(rpc, robot=console._robot)
         register_speaker_methods(

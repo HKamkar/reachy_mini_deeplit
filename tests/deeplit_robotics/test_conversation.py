@@ -72,36 +72,6 @@ async def test_turns_are_saved_in_spoken_order_and_the_greeting_is_not() -> None
 
 
 @pytest.mark.asyncio
-async def test_a_late_transcript_after_a_switch_stays_with_its_own_personality(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Switching to Captain Circuit before Queen Antennette's last words arrive must not hand them to him."""
-    conversation = SavedConversation(None, AsyncMock())
-    await conversation.open(FakeConnection(), "queen_antennette")
-    monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", "captain_circuit")
-
-    await conversation.save_reply("reply-1", "Farewell, loyal subject.")
-
-    assert _texts("queen_antennette") == ["Farewell, loyal subject."]
-    assert _texts("captain_circuit") == []
-
-
-@pytest.mark.asyncio
-async def test_memory_off_means_nothing_saved_and_nothing_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """With long-term memory off, conversations are neither kept nor brought back."""
-    monkeypatch.setattr(config, "MEMORY_ENABLED", False)
-    append_turn(None, "default", "user", "From before", at=1)
-    conversation = SavedConversation(None, AsyncMock())
-    conn = FakeConnection()
-
-    assert await conversation.open(conn, "default") == []
-    await conversation.save_user_turn("item-1", "Secret")
-
-    conn.conversation.item.create.assert_not_awaited()
-    assert _texts("default") == ["From before"]
-
-
-@pytest.mark.asyncio
 async def test_older_turns_are_folded_into_the_summary_and_the_live_session_gets_it() -> None:
     """With a summary writer (Azure), older turns become the summary the instructions carry."""
     for index in range(FOLD_AT - 1):
@@ -126,27 +96,6 @@ async def test_older_turns_are_folded_into_the_summary_and_the_live_session_gets
     assert count_turns(None, "default") == KEEP_TURNS
     assert "They counted turns together." in get_session_instructions(None)
     refresh.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_forgetting_stops_saving_and_summarizing_before_deleting() -> None:
-    """A summary in progress is cancelled and nothing of the forgotten conversation is written back."""
-    conversation = SavedConversation(None, AsyncMock())
-    await conversation.open(FakeConnection(), "default")
-    never = asyncio.get_running_loop().create_future()
-    conversation._summary_task = asyncio.ensure_future(never)
-    deleted: list[bool] = []
-
-    def delete() -> None:
-        assert conversation.scope is None
-        deleted.append(True)
-
-    await conversation.forget(delete)
-    await conversation.save_user_turn("item-1", "After forgetting")
-    await asyncio.sleep(0)
-
-    assert never.cancelled() and deleted == [True]
-    assert _texts("default") == []
 
 
 @pytest.mark.asyncio

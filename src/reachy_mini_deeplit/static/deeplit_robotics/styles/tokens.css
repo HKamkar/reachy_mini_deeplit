@@ -8,7 +8,7 @@
 @font-face {
   font-family: "Inter Tight";
   font-style: normal;
-  font-weight: 500 600;
+  font-weight: 500;
   font-display: swap;
   src: url("../fonts/inter.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
@@ -17,7 +17,7 @@
 @font-face {
   font-family: "Inter Tight";
   font-style: normal;
-  font-weight: 500 600;
+  font-weight: 500;
   font-display: swap;
   src: url("../fonts/inter-x.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F,
@@ -72,6 +72,11 @@
     --font-mono: "Chivo Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
     /* A product scale, ratio about 1.17; fixed rem, not fluid. */
+    /* The logo's box (729.9 x 178.9 units) holds its purple square exactly in the middle, top to bottom, so centring
+       the box centres the square. Sized so the tall letters of "deeplit" are as tall as the capitals of "Robotics"
+       (Inter Tight 500 at --text-lg: 14.5 px). Use height + aspect-ratio. */
+    --logo-height: 1.403rem; /* 22.45 */
+    --logo-aspect: 729.9 / 178.86;
     --text-xs: 0.75rem; /* 12 */
     --text-sm: 0.8438rem; /* 13.5 */
     --text-base: 0.9375rem; /* 15 */
@@ -129,6 +134,8 @@
     --field-hover: rgb(255 255 255 / 0.08);
     --border: rgb(133 133 158 / 0.3);
     --border-strong: rgb(133 133 158 / 0.62);
+    --scrollbar: rgb(174 185 225 / 0.5);
+    --scroll-shade: rgb(0 2 32 / 0.6);
     --text: #ffffff;
     --text-body: var(--lavender);
     --text-muted: #8a93bb;
@@ -147,11 +154,11 @@
     --danger-soft: rgb(255 107 134 / 0.14);
     --focus: #8fb4ff;
     --scrim: rgb(0 2 32 / 0.72);
-    --sheet: rgb(4 6 31 / 0.94);
     --shadow-raised: 0 12px 32px -12px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.4);
     --shadow-overlay: 0 24px 64px -16px rgb(0 0 0 / 0.75);
     --selection: rgb(244 109 107 / 0.35);
     --logo: url("/static/deeplit_robotics/img/logo-on-dark.svg");
+    --brand-ink: #ffffff; /* the logo wordmark's colour: "Robotics" beside it matches */
   }
 
   /* Light: deeplit.ai's colours on a cool mist ground (the website has no light theme; this is ours). */
@@ -166,6 +173,8 @@
     --field-hover: #e9edfb;
     --border: rgb(83 94 130 / 0.2);
     --border-strong: rgb(83 94 130 / 0.42);
+    --scrollbar: rgb(83 94 130 / 0.55);
+    --scroll-shade: rgb(14 15 43 / 0.12);
     --text: var(--midnight);
     --text-body: #2c3358;
     --text-muted: var(--steel);
@@ -184,11 +193,11 @@
     --danger-soft: rgb(196 37 80 / 0.09);
     --focus: #3b5bdb;
     --scrim: rgb(0 2 32 / 0.36);
-    --sheet: rgb(243 245 253 / 0.96);
     --shadow-raised: 0 12px 32px -14px rgb(0 2 32 / 0.18), 0 2px 6px -2px rgb(0 2 32 / 0.08);
     --shadow-overlay: 0 24px 64px -16px rgb(0 2 32 / 0.3);
     --selection: rgb(244 109 107 / 0.25);
     --logo: url("/static/deeplit_robotics/img/logo-on-light.svg");
+    --brand-ink: var(--purple);
   }
 
   @media (prefers-color-scheme: light) {
@@ -203,6 +212,8 @@
       --field-hover: #e9edfb;
       --border: rgb(83 94 130 / 0.2);
       --border-strong: rgb(83 94 130 / 0.42);
+      --scrollbar: rgb(83 94 130 / 0.55);
+      --scroll-shade: rgb(14 15 43 / 0.12);
       --text: var(--midnight);
       --text-body: #2c3358;
       --text-muted: var(--steel);
@@ -219,11 +230,11 @@
       --danger-soft: rgb(196 37 80 / 0.09);
       --focus: #3b5bdb;
       --scrim: rgb(0 2 32 / 0.36);
-      --sheet: rgb(243 245 253 / 0.96);
       --shadow-raised: 0 12px 32px -14px rgb(0 2 32 / 0.18), 0 2px 6px -2px rgb(0 2 32 / 0.08);
       --shadow-overlay: 0 24px 64px -16px rgb(0 2 32 / 0.3);
       --selection: rgb(244 109 107 / 0.25);
       --logo: url("/static/deeplit_robotics/img/logo-on-light.svg");
+      --brand-ink: var(--purple);
     }
   }
 

@@ -15,7 +15,6 @@ const ROUTES = [
   { name: "personalities", path: "#/personalities", load: () => import("./pages/personalities.js") },
   { name: "memory", path: "#/memory", load: () => import("./pages/memory.js") },
   { name: "vision", path: "#/vision", load: () => import("./pages/vision.js") },
-  { name: "tools", path: "#/tools", load: () => import("./pages/tools.js") },
   { name: "settings", path: "#/settings", load: () => import("./pages/settings.js") },
   { name: "accessory", path: "#/accessory", load: () => import("./pages/accessory.js") },
 ];
@@ -29,6 +28,11 @@ function boot() {
   const router = createRouter(ROUTES, {
     outlet: main,
     fallback: "#/",
+    // Speakers and Tools became sections of Settings: old links and bookmarks land there.
+    redirects: {
+      "#/speakers": () => "#/settings",
+      "#/tools": (params) => `#/settings?tools=${encodeURIComponent(params.get("profile") || "")}`,
+    },
     onError: (error, outlet) => {
       outlet.replaceChildren(
         h(
@@ -44,8 +48,6 @@ function boot() {
       );
     },
   });
-  // Speakers became a section of Settings: an old link or bookmark still lands there.
-  if (location.hash.startsWith("#/speakers")) history.replaceState(null, "", "#/settings");
   router.start();
 
   // The header gets its hairline once the page scrolls.

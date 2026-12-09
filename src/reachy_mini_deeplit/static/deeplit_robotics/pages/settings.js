@@ -13,7 +13,7 @@ import { setTheme, themeChoice } from "../core/theme.js";
 import { install, installState } from "../core/install.js";
 import { personalityName } from "../core/format.js";
 import { button, field, input, segmented, select, toggle } from "../ui/controls.js";
-import { actions, chip, facts, notice, pageHeader, row, rows, section, skeleton, statusDot } from "../ui/layout.js";
+import { actions, chip, facts, indexed, notice, pageHeader, row, rows, section, sectionIndex, skeleton, stack, statusDot } from "../ui/layout.js";
 import { SHOW_TIMINGS_KEY } from "./talk.js";
 
 const MODES = Object.freeze([
@@ -52,9 +52,11 @@ const GESTURE_LEVELS = Object.freeze([
 const SECTIONS = Object.freeze([
   ["connection", "Connection"],
   ["services", "deeplit® Robotics services"],
-  ["speakers", "Voices in the room"],
+  ["voices", "Voices in the room"],
   ["speech", "Speech"],
   ["movement", "Movement"],
+  ["tool-access", "Tools"],
+  ["tool-sources", "Tool sources"],
   ["startup", "Start with the robot"],
   ["appearance", "Appearance"],
   ["about", "About"],
@@ -62,8 +64,11 @@ const SECTIONS = Object.freeze([
 
 const isOn = (toggleRow) => toggleRow.control.getAttribute("aria-checked") === "true";
 
-export async function mount({ root, signal }) {
-  await useStyle("/static/deeplit_robotics/pages/settings.css");
+export async function mount({ root, signal, params }) {
+  // Voices in the room and Tools come from their own modules: fetched alongside this page's stylesheet.
+  const speakersModule = import("./settings-speakers.js").catch(() => null);
+  const toolsModule = import("./settings-tools.js").catch(() => null);
+  await Promise.all([useStyle("/static/deeplit_robotics/pages/settings.css"), useStyle("/static/deeplit_robotics/pages/settings-tools.css")]);
 
   /* conversation.status feeds five sections: one request, shared; Try again asks again. */
   let statusRequest = null;
@@ -81,11 +86,14 @@ export async function mount({ root, signal }) {
   const statusWatchers = new Set();
   const publishStatus = (status) => statusWatchers.forEach((fn) => fn(status));
 
-  const sections = h("div", { class: "settings__sections" });
-  const index = buildIndex();
+  const sections = stack();
+  const index = sectionIndex(
+    SECTIONS.map(([id, label]) => ({ id, label })),
+    { label: "Settings sections", signal }
+  );
   root.append(
-    pageHeader("Settings", { lede: "How Reachy Mini connects, speaks, moves and starts. Each part saves on its own." }),
-    h("div", { class: "settings" }, index, sections)
+    pageHeader("Settings", { lede: "How Reachy Mini connects, speaks, moves, which tools it uses and how it starts. Each part saves on its own." }),
+    indexed(index, sections)
   );
 
   const connectionPart = part("connection", "Connection", {
@@ -98,61 +106,58 @@ export async function mount({ root, signal }) {
       "One address and one API key for every deeplit® Robotics cloud service, such as telling voices apart. " +
       "New services use the same ones. Saved on the robot, readable by its owner only.",
   });
-  const speakersSlot = h("div", { class: "settings__slot", id: "speakers" });
+  const speakersSlot = h("div", { class: "settings__slot" });
   const speechPart = part("speech", "Speech", { description: "How Reachy Mini sounds, listens and remembers." });
   const movementPart = part("movement", "Movement", { description: "What Reachy Mini does with its head while it talks." });
+  const toolsSlot = h("div", { class: "settings__slot" });
   const startupPart = part("startup", "Start with the robot", {
     description: "Start this app when the robot wakes up, with no Reachy Mini app open.",
   });
   const appearancePart = part("appearance", "Appearance", { description: "Saved in this browser only." });
   const aboutPart = part("about", "About");
 
-  // Index entry -> its section element.
-  const targets = {
-    connection: connectionPart.el,
-    services: servicesPart.el,
-    speech: speechPart.el,
-    movement: movementPart.el,
-    startup: startupPart.el,
-    appearance: appearancePart.el,
-    about: aboutPart.el,
-  };
   sections.append(
     connectionPart.el,
     servicesPart.el,
     speakersSlot,
     speechPart.el,
     movementPart.el,
+    toolsSlot,
     startupPart.el,
     appearancePart.el,
     aboutPart.el
   );
 
-  // Voices in the room comes from its own module; Settings stands without it.
-  import("./settings-speakers.js")
-    .then((module) => {
-      if (signal.aborted) return;
-      const el = module.speakersSection({ signal });
-      if (!el) return;
-      // Its own id stays (its heading is labelled by it); the index finds it through targets.
-      targets.speakers = el;
-      speakersSlot.replaceWith(el);
-      watchIndex();
-    })
-    .catch(() => {
-      speakersSlot.remove();
-      index.querySelector('[data-target="speakers"]')?.remove();
-    });
+  // Voices in the room, then Tools and Tool sources. #/settings?tools=<personality> (the Personalities page, old
+  // #/tools links) opens Tools for that personality. Settings stands without either.
+  const toolsFor = params.get("tools");
+  const speakersLoaded = lazySections(speakersSlot, speakersModule, (module) => module.speakersSection({ signal }), ["voices"]);
+  const toolsLoaded = lazySections(
+    toolsSlot,
+    toolsModule,
+    (module) => module.toolsSections({ signal, profile: toolsFor || null }),
+    ["tool-access", "tool-sources"]
+  );
 
-  fill(connectionPart, () => getStatus(true), buildConnection);
-  fill(servicesPart, () => call("services.config"), buildServices);
-  fill(speechPart, () => Promise.all([getStatus(), loadVoices()]), buildSpeech);
-  fill(movementPart, () => getStatus(), buildMovement);
+  // The sections above Tools grow as they load: go to Tools once they have.
+  const above = [
+    fill(connectionPart, () => getStatus(true), buildConnection),
+    fill(servicesPart, () => call("services.config"), buildServices),
+    fill(speechPart, () => Promise.all([getStatus(), loadVoices()]), buildSpeech),
+    fill(movementPart, () => getStatus(), buildMovement),
+    speakersLoaded,
+    toolsLoaded,
+  ];
+  if (toolsFor != null) {
+    Promise.allSettled(above).then(() => {
+      if (!signal.aborted) document.getElementById("tool-access")?.scrollIntoView({ block: "start" });
+    });
+  }
   fill(startupPart, () => call("startup.config"), buildStartup);
   appearancePart.body.replaceChildren(...buildAppearance());
   fill(aboutPart, () => getStatus(), buildAbout);
 
-  watchIndex();
+  index.refresh();
 
   /* The connection's state changes on its own (reconnecting, a restart): look again every few seconds. */
   const poll = setInterval(async () => {
@@ -166,6 +171,21 @@ export async function mount({ root, signal }) {
   signal.addEventListener("abort", () => clearInterval(poll), { once: true });
 
   /* Sections */
+
+  /** Put a module's sections in place of their slot, or drop the slot and their index entries when it fails. */
+  async function lazySections(slot, module, build, ids) {
+    try {
+      const els = [build(await module)].flat().filter(Boolean);
+      if (signal.aborted) return;
+      if (!els.length) throw new Error("nothing to show");
+      for (const el of els) el.classList.add("settings__section");
+      slot.replaceWith(...els);
+    } catch {
+      slot.remove();
+      for (const id of ids) index.drop(id);
+    }
+    index.refresh();
+  }
 
   function part(id, title, { description, actions: headActions } = {}) {
     const body = h("div", { class: "settings__body" }, skeleton(3));
@@ -696,66 +716,6 @@ export async function mount({ root, signal }) {
       h("a", { href: "#/accessory" }, "What it needs")
     );
   }
-
-  /* The in-page index (wide screens): buttons, since the address bar's # belongs to the router. */
-  function buildIndex() {
-    const list = h(
-      "ol",
-      { class: "settings__index-list", role: "list" },
-      SECTIONS.map(([id, label]) =>
-        h(
-          "li",
-          {},
-          h(
-            "button",
-            {
-              type: "button",
-              class: "settings__index-link",
-              dataset: { target: id },
-              onClick: () => {
-                const target = targets[id];
-                if (!target) return;
-                const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-                target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-              },
-            },
-            label
-          )
-        )
-      )
-    );
-    return h("nav", { class: "settings__index", "aria-label": "Settings sections" }, list);
-  }
-
-  /** The current section: the last one whose top has passed a line under the header (the last one at the bottom). */
-  function watchIndex() {
-    markCurrent();
-  }
-  function markCurrent() {
-    const line = 140;
-    const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-    let currentId = null;
-    for (const [id] of SECTIONS) {
-      const el = targets[id];
-      if (!el?.isConnected) continue;
-      if (!currentId || el.getBoundingClientRect().top <= line || atBottom) currentId = id;
-    }
-    for (const link of index.querySelectorAll(".settings__index-link")) {
-      if (link.dataset.target === currentId) link.setAttribute("aria-current", "true");
-      else link.removeAttribute("aria-current");
-    }
-  }
-  let frame = 0;
-  on(
-    window,
-    "scroll",
-    () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(markCurrent);
-    },
-    signal,
-    { passive: true }
-  );
 
   function hintFor(level) {
     return GESTURE_LEVELS.find((l) => l.value === level)?.hint || "";

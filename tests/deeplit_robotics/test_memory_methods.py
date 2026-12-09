@@ -9,7 +9,7 @@ import pytest
 import reachy_mini_deeplit.memory_routes as pollens_routes
 import reachy_mini_deeplit.deeplit_robotics.memory_routes as routes_mod
 from reachy_mini_deeplit.config import config
-from reachy_mini_deeplit.memory import MAX_FACTS, add_memory_fact, list_memory_facts
+from reachy_mini_deeplit.memory import add_memory_fact, list_memory_facts
 from reachy_mini_deeplit.deeplit_robotics.memory import HOUSEHOLD_SCOPE, memory_dir, active_memory_scope
 from reachy_mini_deeplit.deeplit_robotics.conversation_store import append_turn, recent_turns
 
@@ -103,22 +103,30 @@ async def test_pollens_methods_are_all_answered_with_pollens_keys(tmp_path: Path
 
 
 @pytest.mark.asyncio
-async def test_list_without_scope_returns_what_the_active_personality_knows(
+async def test_calls_without_scope_act_on_what_the_active_personality_knows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The phone app's plain memory.list gets the personality's own facts and the household's, tagged, newest first."""
+    """Plain memory.list, forget and clear (the phone app's) see the personality's own facts and the household's."""
     monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", "queen_antennette")
     _add(tmp_path, "queen_antennette", "Promised a story")
-    _add(tmp_path, HOUSEHOLD_SCOPE, "The dog is called Pashmak")
-    _add(tmp_path, "default", "Likes jazz")
+    household = _add(tmp_path, HOUSEHOLD_SCOPE, "The dog is called Pashmak")
+    jazz = _add(tmp_path, "default", "Likes jazz")
+    methods = _methods(tmp_path)
 
-    facts = (await _methods(tmp_path)["memory.list"]({}))["facts"]
+    facts = (await methods["memory.list"]({}))["facts"]
 
     assert {(fact["text"], fact["scope"]) for fact in facts} == {
         ("Promised a story", "queen_antennette"),
         ("The dog is called Pashmak", HOUSEHOLD_SCOPE),
     }
     assert [fact["createdAt"] for fact in facts] == sorted((fact["createdAt"] for fact in facts), reverse=True)
+
+    assert (await methods["memory.forget"]({"id": jazz}))["removed"] is None
+    assert (await methods["memory.forget"]({"id": household}))["removed"]["text"] == "The dog is called Pashmak"
+    await methods["memory.clear"]({})
+
+    assert list_memory_facts(memory_dir(tmp_path, "queen_antennette")) == []
+    assert [fact.text for fact in list_memory_facts(memory_dir(tmp_path, "default"))] == ["Likes jazz"]
 
 
 @pytest.mark.asyncio
@@ -139,86 +147,19 @@ async def test_overview_counts_facts_and_saved_turns_per_personality(
 
 
 @pytest.mark.asyncio
-async def test_move_puts_a_fact_in_the_household(tmp_path: Path) -> None:
-    """A fact a personality saved for itself can be shared with all of them."""
-    fact_id = _add(tmp_path, "queen_antennette", "The dog is called Pashmak")
-
-    result = await _methods(tmp_path)["memory.move"]({"id": fact_id, "from": "queen_antennette", "to": "household"})
-
-    assert result["moved"]["text"] == "The dog is called Pashmak"
-    assert [f.text for f in list_memory_facts(memory_dir(tmp_path, HOUSEHOLD_SCOPE))] == ["The dog is called Pashmak"]
-
-
-@pytest.mark.asyncio
-async def test_unknown_scope_is_refused(tmp_path: Path) -> None:
-    """Only the household and existing personalities are lists."""
-    with pytest.raises(routes_mod.JsonRpcError) as refused:
-        await _methods(tmp_path)["memory.list"]({"scope": "nobody"})
-
-    assert refused.value.reason == "invalid_scope"
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(("active", "expect_restart"), [("queen_antennette", True), ("default", False)])
 async def test_forgetting_a_conversation_restarts_only_the_one_in_progress(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, active: str, expect_restart: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Forgetting the active personality's conversation starts it over; another one's is just deleted."""
-    monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", active)
-    append_turn(tmp_path, "queen_antennette", "user", "Hello", at=1)
-    restarted: list[bool] = []
+    for active, expect_restart in (("queen_antennette", True), ("default", False)):
+        monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", active)
+        append_turn(tmp_path, "queen_antennette", "user", "Hello", at=1)
+        restarted: list[bool] = []
 
-    result = await _methods(tmp_path, restarted=restarted)["memory.forget_conversation"]({"scope": "queen_antennette"})
+        result = await _methods(tmp_path, restarted=restarted)["memory.forget_conversation"](
+            {"scope": "queen_antennette"}
+        )
 
-    assert recent_turns(tmp_path, "queen_antennette") == []
-    assert result["restarted"] is expect_restart
-    assert bool(restarted) is expect_restart
-
-
-@pytest.mark.asyncio
-async def test_calls_without_scope_act_on_what_the_personality_knows(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Forget looks in the personality's list and the household's, not in another personality's; clear empties both."""
-    monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", "queen_antennette")
-    _add(tmp_path, "queen_antennette", "Promised a story")
-    household = _add(tmp_path, HOUSEHOLD_SCOPE, "The dog is called Pashmak")
-    jazz = _add(tmp_path, "default", "Likes jazz")
-    methods = _methods(tmp_path)
-
-    assert (await methods["memory.forget"]({"id": jazz}))["removed"] is None
-    assert (await methods["memory.forget"]({"id": household}))["removed"]["text"] == "The dog is called Pashmak"
-    await methods["memory.clear"]({})
-
-    assert list_memory_facts(memory_dir(tmp_path, "queen_antennette")) == []
-    assert [fact.text for fact in list_memory_facts(memory_dir(tmp_path, "default"))] == ["Likes jazz"]
-
-
-@pytest.mark.asyncio
-async def test_a_hidden_active_personality_can_still_be_managed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A personality hidden from the picker may still be the one talking; its memory page must load."""
-    monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", "secret_agent")
-    monkeypatch.setattr(routes_mod, "list_personalities", lambda: ["default"])
-    _add(tmp_path, "secret_agent", "Knows the code")
-    methods = _methods(tmp_path)
-
-    overview = await methods["memory.overview"]({})
-    facts = (await methods["memory.list"]({"scope": "secret_agent"}))["facts"]
-
-    assert "secret_agent" in [entry["name"] for entry in overview["personalities"]]
-    assert [fact["text"] for fact in facts] == ["Knows the code"]
-
-
-@pytest.mark.asyncio
-async def test_moving_into_a_full_list_reports_it(tmp_path: Path) -> None:
-    """The page says the list is full instead of losing a fact."""
-    for index in range(MAX_FACTS):
-        _add(tmp_path, HOUSEHOLD_SCOPE, f"Household fact {index}")
-    fact_id = _add(tmp_path, "queen_antennette", "One more")
-
-    with pytest.raises(routes_mod.JsonRpcError) as refused:
-        await _methods(tmp_path)["memory.move"]({"id": fact_id, "from": "queen_antennette", "to": "household"})
-
-    assert refused.value.reason == "list_full"
+        assert recent_turns(tmp_path, "queen_antennette") == [], active
+        assert result["restarted"] is expect_restart, active
+        assert bool(restarted) is expect_restart, active

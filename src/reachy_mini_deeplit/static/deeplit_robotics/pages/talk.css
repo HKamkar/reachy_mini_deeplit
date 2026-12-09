@@ -77,14 +77,19 @@
     padding: var(--space-4) 0;
   }
   .presence {
-    --user: 0;
-    --robot: 0;
     /* At rest the robot is still present: its rings carry a little of the brand purple. */
     --ring: color-mix(in srgb, var(--purple) 55%, var(--border-strong));
-    --level: 0;
     position: relative;
     width: min(76vw, 22rem, 46dvh);
     aspect-ratio: 1;
+  }
+  /* The voice levels (--user, --robot) are written by talk.js straight onto the halo and the rings, the only
+     elements that move with them, so a level change restyles four elements and nothing else. */
+  .presence__halo,
+  .presence__ring {
+    --user: 0;
+    --robot: 0;
+    --level: 0;
   }
   .presence__halo {
     position: absolute;
@@ -194,6 +199,8 @@
 
   .presence[data-state="listening"] {
     --ring: var(--tomato);
+  }
+  .presence[data-state="listening"] :is(.presence__halo, .presence__ring) {
     --level: var(--user);
   }
   /* The person's voice draws the rings in, the robot's pushes them out: two roles, two movements. */
@@ -238,7 +245,7 @@
     }
   }
 
-  .presence[data-state="speaking"] {
+  .presence[data-state="speaking"] :is(.presence__halo, .presence__ring) {
     --level: var(--robot);
   }
   .presence[data-state="speaking"] .presence__ring--1 {

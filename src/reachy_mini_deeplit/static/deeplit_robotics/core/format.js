@@ -1,13 +1,14 @@
 /** Display helpers shared by every page. */
 
-/** "user_personalities/noir_detective" -> "Noir Detective". */
+/** "user_personalities/noir_detective" -> "Noir Detective"; a hyphen stays: "mini-max" -> "Mini-Max". */
 export function personalityName(name) {
   if (!name) return "";
+  const capital = (part) => part.charAt(0).toUpperCase() + part.slice(1);
   return name
     .replace(/^user_personalities\//, "")
-    .split(/[_-]/)
+    .split("_")
     .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .map((word) => word.split("-").map(capital).join("-"))
     .join(" ");
 }
 
@@ -52,9 +53,12 @@ const AVATARS = Object.freeze({
 });
 
 /**
- * A built-in personality's drawing (Pollen's art, rendered to 128 px PNGs: 11 kB each instead of 100-240 kB SVGs);
- * a personality made by the owner gets the default one.
+ * A built-in personality's drawing (Pollen's art, 128 px WebP: 4-6 kB each instead of 100-240 kB SVGs). A
+ * personality made on the robot (user_personalities/<name>) shows its own avatar.webp, or the default drawing
+ * (deeplit_robotics/app_routes.py).
  */
 export function avatarFor(name) {
-  return `/static/deeplit_robotics/img/av/${(AVATARS[name] || AVATARS.default).replace(".svg", ".png")}`;
+  const own = String(name || "").match(/^user_personalities\/([a-z0-9_-]+)$/);
+  if (own) return `/deeplit_robotics/avatar/${own[1]}`;
+  return `/static/deeplit_robotics/av/${(AVATARS[name] || AVATARS.default).replace(".svg", ".webp")}`;
 }

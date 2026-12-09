@@ -57,6 +57,7 @@ function open() {
       entry.reject(new RpcError("The connection to the robot closed.", "disconnected"));
     }
     pending.clear();
+    noteQuiet();
     if (connection.get() === "online") connection.set("offline");
     const delay = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)];
     attempt += 1;
@@ -70,6 +71,7 @@ function receive(message) {
     if (!entry) return;
     pending.delete(message.id);
     clearTimeout(entry.timer);
+    noteQuiet();
     if (message.error) {
       const data = message.error.data || {};
       entry.reject(new RpcError(message.error.message, data.reason, data));
@@ -112,11 +114,40 @@ export async function call(method, params = {}, { timeoutMs = CALL_TIMEOUT_MS, w
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
+      noteQuiet();
       reject(new RpcError("The robot took too long to answer.", "timeout"));
     }, timeoutMs);
     pending.set(id, { resolve, reject, timer });
+    noteQuiet();
     socket.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
   });
+}
+
+/**
+ * Resolves once no call has been waiting for 300 ms (or after `maxMs` at most). The robot answers one connection's
+ * calls strictly in turn (Pollen's JsonRpcServer), so a slow call holds up every call behind it: background checks
+ * wait for this, and a page's own calls go first.
+ */
+export function whenQuiet({ maxMs = 4000 } = {}) {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(cap);
+      quietWaiters.delete(done);
+      resolve();
+    };
+    const cap = setTimeout(done, maxMs);
+    quietWaiters.add(done);
+    noteQuiet();
+  });
+}
+
+const quietWaiters = new Set();
+let quietTimer = 0;
+/** Called whenever the number of waiting calls changes: arms the quiet timer when none is left. */
+function noteQuiet() {
+  clearTimeout(quietTimer);
+  if (pending.size || !quietWaiters.size) return;
+  quietTimer = setTimeout(() => [...quietWaiters].forEach((done) => done()), 300);
 }
 
 /** Listen to a pushed event (e.g. conversation.level); ends with `signal`. Returns an unsubscribe function. */

@@ -13,20 +13,19 @@ release = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(release)
 
 
-@pytest.mark.parametrize(
-    ("bump", "expected"),
-    [("patch", "1.0.1"), ("minor", "1.1.0"), ("major", "2.0.0"), ("current", "1.0.0"), ("1.2.0", "1.2.0")],
-)
-def test_next_version(bump: str, expected: str) -> None:
+def test_next_version_moves_the_right_number_and_never_goes_back() -> None:
     """Fixes, features and breaking changes move the right number; an exact version must be higher."""
-    assert release.next_version("1.0.0", bump) == expected
-
-
-@pytest.mark.parametrize("bump", ["0.9.0", "1.0.0", "1.0", "big"])
-def test_next_version_refuses_going_back_or_nonsense(bump: str) -> None:
-    """A release never reuses or lowers a version."""
-    with pytest.raises(SystemExit):
-        release.next_version("1.0.0", bump)
+    for bump, expected in (
+        ("patch", "1.0.1"),
+        ("minor", "1.1.0"),
+        ("major", "2.0.0"),
+        ("current", "1.0.0"),
+        ("1.2.0", "1.2.0"),
+    ):
+        assert release.next_version("1.0.0", bump) == expected, bump
+    for bump in ("0.9.0", "1.0.0", "1.0", "big"):  # a release never reuses or lowers a version
+        with pytest.raises(SystemExit):
+            release.next_version("1.0.0", bump)
 
 
 def test_changelog_entry_goes_first_with_its_base() -> None:
@@ -83,3 +82,43 @@ def test_private_vision_goes_into_the_space_upload_only(tmp_path: Path) -> None:
     assert not (package / "__pycache__").exists()
     with pytest.raises(SystemExit):
         release.add_private_vision(tmp_path / "other", tmp_path / "nowhere")
+
+
+def test_tests_and_development_files_never_go_to_the_robot(tmp_path: Path) -> None:
+    """The robot downloads the whole Space on every update: only what builds the app goes there, or the release stops."""
+    release.export_tracked_files(tmp_path, release.SPACE_LEAVES_OUT)
+    assert not (tmp_path / "tests").exists()
+    assert not [path for path in tmp_path.rglob("test_*") if path.is_file()]
+    for gone in ("docs", "scripts", ".github", "uv.lock", "AGENTS.md"):
+        assert not (tmp_path / gone).exists(), gone
+    for kept in (
+        "pyproject.toml",
+        "setup.py",
+        "MANIFEST.in",
+        "README.md",
+        "LICENSE",
+        "src/reachy_mini_deeplit/main.py",
+    ):
+        assert (tmp_path / kept).is_file(), kept
+    assert list((tmp_path / "profiles").glob("*/profile.md"))
+    release.check_robot_upload(tmp_path)
+
+    # A test file in the robot's upload stops the release before anything is published.
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_app.py").write_text("x")
+    with pytest.raises(SystemExit, match="tests would go to the robot"):
+        release.check_robot_upload(tmp_path)
+
+
+def test_private_personalities_go_into_the_space_upload_only(tmp_path: Path) -> None:
+    """Each personality's profile, moves and picture land in the upload's extras; a missing repo stops the release."""
+    repo = tmp_path / "personalities_repo"
+    (repo / "personalities" / "hero").mkdir(parents=True)
+    for name in ("profile.md", "moves.json", "avatar.webp", "avatar.svg"):
+        (repo / "personalities" / "hero" / name).write_text(name)
+    export = tmp_path / "export"
+    assert release.add_private_personalities(export, repo) == ["hero"]
+    landed = export / "src" / "reachy_mini_deeplit" / "deeplit_robotics" / "extras" / "hero"
+    assert sorted(p.name for p in landed.iterdir()) == ["avatar.webp", "moves.json", "profile.md"]
+    with pytest.raises(SystemExit, match="private personalities are missing"):
+        release.add_private_personalities(export, tmp_path / "nowhere")

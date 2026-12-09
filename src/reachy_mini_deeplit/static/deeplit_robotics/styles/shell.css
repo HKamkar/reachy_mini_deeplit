@@ -40,39 +40,6 @@
     padding: 0 max(var(--space-4), env(safe-area-inset-left));
   }
 
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: var(--touch);
-    color: var(--text);
-    text-decoration: none;
-  }
-  .brand:hover {
-    color: var(--text);
-  }
-  .brand__logo {
-    display: block;
-    width: 84px;
-    height: 32px;
-    background: var(--logo) left center / contain no-repeat;
-  }
-  .brand__text {
-    display: grid;
-    padding-left: var(--space-3);
-    border-left: 1px solid var(--border-strong);
-    line-height: 1.1;
-  }
-  .brand__product {
-    color: var(--text);
-    font: 500 var(--text-lg) / 1.1 var(--font-display);
-    letter-spacing: -0.01em;
-  }
-  .brand__robot {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-  }
-
   /* Pill navigation (the website's): a tomato pill under the current page. */
   .nav {
     display: none;
@@ -210,10 +177,12 @@
     overflow: auto;
     overscroll-behavior: contain;
   }
+  .menu-sheet:focus {
+    outline: none;
+  }
+  /* Solid: the page under it never shows through (it once doubled the header's mark beside the menu's). */
   .menu-sheet::backdrop {
-    background: var(--sheet);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: var(--bg);
     animation: fade-in 300ms var(--ease-out);
   }
   .menu-sheet.is-closing::backdrop,
@@ -221,14 +190,19 @@
     opacity: 0;
     transition: opacity 180ms var(--ease-in-out);
   }
+  /* Full width, so its mark sits exactly where the header's does; the list and the theme row are a centred column. */
   .menu-sheet__panel {
     display: grid;
     grid-template-rows: auto 1fr auto;
     min-height: 100%;
-    max-width: 36rem;
-    margin: 0 auto;
     padding: env(safe-area-inset-top) max(var(--space-4), env(safe-area-inset-right)) calc(var(--space-6) + env(safe-area-inset-bottom))
       max(var(--space-4), env(safe-area-inset-left));
+  }
+  .menu-sheet__panel > nav,
+  .menu-sheet__foot {
+    width: 100%;
+    max-width: 36rem;
+    margin-inline: auto;
   }
   .menu-sheet__head {
     display: flex;
@@ -244,8 +218,12 @@
     list-style: none;
     border: 1px solid var(--border);
     border-radius: var(--radius-small);
-    background: color-mix(in srgb, var(--surface) 70%, transparent);
+    background: var(--surface);
     overflow: hidden;
+  }
+  /* Inside the rounded list (which clips), the ring is drawn inside the row. */
+  .menu-sheet__link:focus-visible {
+    outline-offset: -3px;
   }
   .menu-sheet__list > li + li {
     border-top: 1px solid var(--border);

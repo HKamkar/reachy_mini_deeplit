@@ -15,7 +15,7 @@
     { "src": "/static/deeplit_robotics/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/static/deeplit_robotics/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/static/deeplit_robotics/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "/static/deeplit_robotics/img/symbol.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "/static/deeplit_robotics/img/mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
     { "name": "Talk", "url": "/#/", "icons": [{ "src": "/static/deeplit_robotics/img/icon-192.png", "sizes": "192x192" }] },

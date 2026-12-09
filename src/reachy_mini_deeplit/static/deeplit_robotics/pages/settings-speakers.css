@@ -1,12 +1,6 @@
 /* Voices in the room (a Settings section): the switch, the voices heard, and the recent turns' table in a sheet. */
 
 @layer pages {
-  #voices > .section__head {
-    flex-wrap: wrap;
-  }
-  #voices > .section__head > .section__titles {
-    flex: 1 1 18rem;
-  }
   .voices__note {
     color: var(--text-muted);
     font-size: var(--text-sm);

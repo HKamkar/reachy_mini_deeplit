@@ -49,14 +49,18 @@ export function iconButton(name, label, { onClick, pressed, variant = "ring", si
   );
 }
 
-/** A labelled field around any control: label, the control, then a hint and an error line. */
-export function field(label, control, { hint, id = control.id || uid("field") } = {}) {
+/**
+ * A labelled field around any control: label, the control, then a hint and an error line. `aside`: an element shown
+ * beside the control (below it on a narrow screen), e.g. a summary of what the control picked.
+ */
+export function field(label, control, { hint, aside, id = control.id || uid("field") } = {}) {
   control.id = id;
   const hintEl = hint ? h("p", { class: "field__hint", id: `${id}-hint` }, hint) : null;
   const errorEl = h("p", { class: "field__error", id: `${id}-error`, role: "alert", hidden: true });
   const describedBy = [hintEl && `${id}-hint`, `${id}-error`].filter(Boolean).join(" ");
   control.setAttribute("aria-describedby", describedBy);
-  const el = h("div", { class: "field" }, h("label", { class: "field__label", for: id }, label), control, hintEl, errorEl);
+  const body = aside ? h("div", { class: "field__row" }, control, aside) : control;
+  const el = h("div", { class: "field" }, h("label", { class: "field__label", for: id }, label), body, hintEl, errorEl);
   el.setError = (message) => {
     errorEl.textContent = message || "";
     errorEl.hidden = !message;

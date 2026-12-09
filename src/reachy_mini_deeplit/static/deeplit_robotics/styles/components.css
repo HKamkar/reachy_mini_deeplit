@@ -137,10 +137,59 @@
     cursor: not-allowed;
   }
 
+  /* The app's mark: logo, then "Robotics" and the robot (ui/shell.js brandMark()). */
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--touch);
+    color: var(--text);
+    text-decoration: none;
+  }
+  .brand:hover {
+    color: var(--text);
+  }
+  /* The square of the logo centred on "Robotics / Reachy Mini". */
+  .brand__logo {
+    display: block;
+    flex: none;
+    height: var(--logo-height);
+    aspect-ratio: var(--logo-aspect);
+    background: var(--logo) left center / contain no-repeat;
+  }
+  .brand__text {
+    display: grid;
+    padding-left: var(--space-3);
+    border-left: 1px solid var(--border-strong);
+    line-height: 1.1;
+  }
+  .brand__product {
+    color: var(--brand-ink);
+    font: 500 var(--text-lg) / 1.1 var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  .brand__robot {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+  }
+
   /* Fields */
+  /* Rows keep their own height when a grid or flex parent makes the field taller (a neighbour with a hint): the box
+     never stretches. */
   .field {
     display: grid;
+    align-content: start;
     gap: var(--space-2);
+  }
+  .field__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+  }
+  .field__row > :first-child {
+    flex: 1 1 14rem;
+    min-width: 0;
   }
   .field__label {
     color: var(--text);
@@ -409,6 +458,99 @@
     margin-top: 0;
   }
 
+  /* Standard page layouts (ui/layout.js: stack, split, indexed, sectionIndex). */
+  .stack,
+  .split__col {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+  .stack > .section + .section,
+  .split__col > .section + .section {
+    margin-top: 0;
+  }
+  .split {
+    display: grid;
+    gap: var(--space-5);
+    align-items: start;
+  }
+  .indexed {
+    display: grid;
+    gap: var(--space-8);
+  }
+  /* Sections of an indexed page stop under the sticky header when the index scrolls to them. */
+  .indexed .section {
+    scroll-margin-top: calc(var(--header-height) + var(--space-6));
+  }
+  @media (min-width: 992px) {
+    .split {
+      grid-template-columns: minmax(20rem, 25rem) minmax(0, 1fr);
+    }
+    /* With a lead: it opens the main column; the side column runs beside both. */
+    .split--lead {
+      grid-template-areas: "side lead" "side main";
+      grid-template-rows: auto 1fr;
+    }
+    .split--lead > .split__col--lead {
+      grid-area: lead;
+    }
+    .split--lead > .split__col--side {
+      grid-area: side;
+    }
+    .split--lead > .split__col--main {
+      grid-area: main;
+    }
+    .indexed {
+      grid-template-columns: 12.5rem minmax(0, 1fr);
+      gap: var(--space-10);
+      align-items: start;
+    }
+  }
+
+  /* The index of a long page: hidden on a phone, where the page is one plain column. */
+  .section-index {
+    display: none;
+  }
+  @media (min-width: 992px) {
+    .section-index {
+      display: block;
+      position: sticky;
+      top: calc(var(--header-height) + var(--space-6));
+    }
+  }
+  .section-index__list {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .section-index__link {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: var(--touch);
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--text-muted);
+    font: 500 var(--text-sm) / 1.25 var(--font-body);
+    text-align: left;
+    transition:
+      background-color var(--duration) var(--ease-out),
+      color var(--duration) var(--ease-out);
+  }
+  .section-index__link:hover {
+    background: var(--field);
+    color: var(--text);
+  }
+  .section-index__link[aria-current] {
+    background: var(--accent-soft);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--accent-line);
+  }
+
   .actions {
     display: flex;
     flex-wrap: wrap;
@@ -637,12 +779,26 @@
     display: grid;
     gap: var(--space-3);
   }
+  /* The shimmer is a band that slides (a transform: the compositor moves it, nothing is repainted). */
+  .skeleton__line,
+  .shimmer {
+    position: relative;
+    overflow: hidden;
+    background: var(--field);
+  }
   .skeleton__line {
     display: block;
     width: var(--w, 100%);
     height: 14px;
     border-radius: var(--radius-pill);
-    background: linear-gradient(90deg, var(--field) 0%, var(--field-hover) 50%, var(--field) 100%) 0 0 / 200% 100%;
+  }
+  .skeleton__line::after,
+  .shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, var(--field-hover), transparent);
+    translate: -100% 0;
     animation: shimmer 1.4s linear infinite;
   }
 
@@ -720,10 +876,16 @@
     color: var(--text-muted);
     font-size: var(--text-sm);
   }
+  /* A shade at an edge while there is more to scroll that way: covers ride with the content, shades stay put. */
   .sheet__body {
     overflow: auto;
     padding: var(--space-2) var(--space-6) var(--space-6);
     overscroll-behavior: contain;
+    background:
+      linear-gradient(var(--surface-raised) 40%, transparent) top / 100% 2rem no-repeat local,
+      linear-gradient(transparent, var(--surface-raised) 60%) bottom / 100% 2rem no-repeat local,
+      linear-gradient(var(--scroll-shade), transparent) top / 100% 0.875rem no-repeat scroll,
+      linear-gradient(transparent, var(--scroll-shade)) bottom / 100% 0.875rem no-repeat scroll;
   }
   .sheet__message {
     color: var(--text-body);
@@ -804,9 +966,15 @@
       opacity: 0.45;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton__line::after,
+    .shimmer::after {
+      animation: none;
+    }
+  }
   @keyframes shimmer {
     to {
-      background-position: -200% 0;
+      translate: 100% 0;
     }
   }
   @keyframes fade-in {

@@ -142,29 +142,52 @@ default and needs the camera switched on.
 - **Private.** The vision package is Deeplit Robotics' private code: the release adds it, with its model, to the
   private Hugging Face Space only. A copy of the app without it shows Live vision as not installed.
 
+## Signature moves and private personalities
+
+- **Signature moves** (`deeplit_robotics/signature_moves.py`, tool `signature_move`): a personality can carry a
+  `moves.json` beside its `profile.md`: a few poses in time (head turn, tilt, roll, height, antennas, body). The tool
+  offers the model only the active personality's moves and plays one through Pollen's movement queue: a smooth
+  lead-in from wherever the head is, minimum-jerk curves from pose to pose, rest at the end.
+- **Safety first** (owner, 2026-12-09: "make sure you don't break robot motor"): a move loads only if every 10 ms of
+  it stays inside limits well within the robot's (pitch and roll 30 of 40 deg, head yaw minus body yaw 55 of 65,
+  body 60 of 160), under speed and acceleration caps lower than Pollen's own moves use (head 90 deg/s, antennas 300),
+  and if every head motor, through the SDK's inverse kinematics, keeps 8 deg from its end and turns at most
+  90 deg/s. Anything else is refused and logged, never played. Checked in the simulator through Pollen's movement
+  manager: the four private moves kept every head motor at least 30 deg from its end.
+- **Private personalities** (owner: "private on my hf space"): Baymax and Mini-Max live in
+  `services/deeplit_personalities/` (workspace, never in git or on GitHub; its README has them). `scripts/release.py`
+  copies them into the private Space's upload (`add_private_personalities`); on the robot
+  `deeplit_robotics/extras.py` installs each as a personality made on the robot, once: one the owner deletes stays
+  deleted, one the owner edits keeps the owner's words. Their pictures come from `/deeplit_robotics/avatar/<name>`
+  (a personality made on the robot with an `avatar.webp`; the default drawing otherwise).
+
 ## The app
 
 deeplit® Robotics' own web app replaces Pollen's page (owner, 2026-12-08: a modern, installable app in deeplit.ai's
 design system, light on the robot, with shared components; separate from Pollen's page). It lives entirely in
 `static/deeplit_robotics/`; Pollen's page files are untouched and unused.
 
-- **One menu, the same on every page:** Talk, Personalities, Memory, Vision, Tools, Settings (and Accessory with an NFC
+- **One menu, the same on every page:** Talk, Personalities, Memory, Vision, Settings (and Accessory with an NFC
   reader). A pill navigation from 992 px, a menu button with a full-screen sheet below that.
 - **Talk** shows the robot's presence: rings that move with the real voice level of whoever speaks
   (`conversation.level`), the state in words, the conversation beside it, the language and the personality.
 - **Vision** is the one place for seeing: the camera, Live vision, who can see, a top-down view of what the robot sees,
-  glances and diagnostics. **Settings** holds Voices in the room (the old Speakers page).
+  glances and diagnostics. **Settings** holds Voices in the room (the old Speakers page) and Tools with the tool
+  sources (the old Tools page); old `#/speakers` and `#/tools` links land there.
+- **Component library:** `/static/deeplit_robotics/library.html` shows every shared component and the four page
+  layouts (stack, grid, split, indexed) live, in both themes; `GUIDE.md` there says how to build, run, measure and optimize the app.
 - **Design:** deeplit.ai's tokens, fonts (Inter Tight, DM Sans, Chivo Mono, self-hosted) and logo; a light theme drawn
   from the same palette, following the device or chosen in Settings (or `?theme=` from the desktop app).
 - **Light on the robot:** plain ES modules with no framework and no build; each page and its stylesheet load the first
-  time it is opened; 47-128 kB per page; the personality drawings as 11 kB images instead of 100-240 kB SVGs.
+  time it is opened; a page's styles stay loaded after it closes, so a page styles only its own blocks (a test checks:
+  Vision's view was once named `.field`, like every text box); 47-128 kB per page; the personality drawings as 4-6 kB WebP images instead of 100-240 kB SVGs.
 - **Installable:** a manifest and a service worker (`/sw.js`, its cache named after the version). On an iPhone, Share >
   Add to Home Screen opens it full screen. Chrome and Edge install apps only from a secure (https) address, so on
   `http://reachy-mini.local` they offer "Add to Home screen" as a shortcut; the service worker runs only on https.
 - **Sign in** (`/static/deeplit_robotics/sign-in.html`) is designed for later remote access; no sign-in exists yet, and
   the page says so.
 - **Built from shared parts:** `core/` (connection, router, state, theme, icons), `ui/` (controls, layout, overlays,
-  the shell), `pages/`. `COMPONENTS.md` there is the guide for adding a page. `tests/deeplit_robotics/test_page.py`
+  the shell), `pages/`. `GUIDE.md` there is the guide for working on the app (pages, components, styling, performance, measuring). `tests/deeplit_robotics/test_page.py`
   checks imports, routes against the menu, CSS variables, the RPC methods called and what / serves.
 
 ## How it is built on Pollen's app
@@ -189,3 +212,6 @@ becomes `reachy_mini_deeplit`. The rename is done by script, and Deeplit Robotic
   (`.venv/bin/python scripts/release.py current --dry-run`) and commit.
 - **Releases:** `.venv/bin/python scripts/release.py patch|minor|major "notes"` runs the checks, updates
   [CHANGELOG.md](CHANGELOG.md), tags `deeplit-vX.Y.Z` and publishes to GitHub and the Hugging Face Space.
+  The robot downloads the whole Space on every update, so the Space gets only what builds the app: tests, docs,
+  scripts, CI and design records stay on GitHub (`SPACE_LEAVES_OUT` in `scripts/release.py`; the release stops if a
+  test file would still go).

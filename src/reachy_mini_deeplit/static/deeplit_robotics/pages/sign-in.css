@@ -21,21 +21,8 @@
   }
 
   .sign-in__brand {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
+    min-height: 0;
     margin-bottom: var(--space-4);
-  }
-  .sign-in__logo {
-    width: 92px;
-    height: 35px;
-    background: var(--logo) left center / contain no-repeat;
-  }
-  .sign-in__product {
-    padding-left: var(--space-3);
-    border-left: 1px solid var(--border-strong);
-    color: var(--text);
-    font: 500 var(--text-lg) / 1.1 var(--font-display);
   }
 
   .sign-in__panel h1 {

@@ -38,6 +38,33 @@ TAG_PREFIX = "deeplit-v"
 # Live vision's private package, from the workspace: it goes into the private Space's upload, never into git.
 VISION_REPO = Path(__file__).resolve().parents[3] / "services" / "deeplit_vision"
 VISION_MODEL = "yolo26n_dynamic.onnx"
+# The owner's private personalities (their words, signature moves and drawings), from the workspace: into the private
+# Space's upload only (deeplit_robotics/extras.py installs them on the robot), never into git (owner, 2026-12-09).
+PERSONALITIES_REPO = Path(__file__).resolve().parents[3] / "services" / "deeplit_personalities"
+EXTRAS_FILES = ("profile.md", "moves.json", "avatar.webp")
+# The robot downloads the whole Space to its SD card on every update and installs from that copy (Pollen's
+# reachy_mini/apps/sources/local_common_venv.py: snapshot_download, then uv pip install). It needs only what builds
+# the package: these development files stay on GitHub and never go to the Space or the robot (owner, 2026-12-09:
+# "make sure the tests are not going to robot raspberry pie board").
+SPACE_LEAVES_OUT = (
+    "tests/",
+    "docs/",
+    "scripts/",
+    "utils/",
+    ".github/",
+    ".impeccable/",
+    ".opencode/",
+    "uv.lock",
+    "allurerc.mjs",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md",
+    "RELEASE.md",
+    "DESIGN.md",
+    "PRODUCT.md",
+    "DEEPLIT_ROBOTICS.md",
+)
 
 
 def next_version(current: str, bump: str) -> str:
@@ -96,13 +123,51 @@ def run(*command: str, capture: bool = False) -> str:
     return result.stdout if capture else ""
 
 
-def export_tracked_files(destination: Path) -> None:
-    """Copy exactly the files git tracks (the working tree is clean, so they match HEAD)."""
+def export_tracked_files(destination: Path, leave_out: tuple[str, ...] = ()) -> None:
+    """Copy exactly the files git tracks, less `leave_out` (folders end with /).
+
+    The working tree is clean, so they match HEAD.
+    """
     names = run("git", "ls-files", "-z", capture=True).split("\0")
     for name in filter(None, names):
+        if any(name.startswith(item) if item.endswith("/") else name == item for item in leave_out):
+            continue
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, target)
+
+
+def add_private_personalities(destination: Path, repo: Path = PERSONALITIES_REPO) -> list[str]:
+    """Add the private personalities to an export bound for the private Space (src/.../deeplit_robotics/extras)."""
+    source = repo / "personalities"
+    if not source.is_dir():
+        raise SystemExit(f"Stopped: the private personalities are missing under {repo}")
+    target_root = destination / "src" / "reachy_mini_deeplit" / "deeplit_robotics" / "extras"
+    names = []
+    for folder in sorted(p for p in source.iterdir() if (p / "profile.md").is_file()):
+        target = target_root / folder.name
+        target.mkdir(parents=True, exist_ok=True)
+        for name in EXTRAS_FILES:
+            if (folder / name).is_file():
+                shutil.copy2(folder / name, target / name)
+        names.append(folder.name)
+    return names
+
+
+def check_robot_upload(export: Path) -> None:
+    """Stop when a test, or nothing to build the app from, would go to the robot."""
+    tests = [
+        path
+        for path in export.rglob("*")
+        if path.is_file() and (path.name.startswith("test_") or "tests" in path.parts)
+    ]
+    if tests:
+        raise SystemExit(
+            f"Stopped: tests would go to the robot: {tests[0].relative_to(export)}; nothing was published"
+        )
+    for needed in ("pyproject.toml", "setup.py", "README.md", "src/reachy_mini_deeplit/main.py", "profiles"):
+        if not (export / needed).exists():
+            raise SystemExit(f"Stopped: {needed} is missing from the robot's upload; nothing was published")
 
 
 def add_private_vision(destination: Path, vision_repo: Path = VISION_REPO) -> None:
@@ -149,7 +214,7 @@ def main() -> None:
     run(sys.executable, "-m", "ruff", "check", ".")
     run(sys.executable, "-m", "ruff", "format", "--check", ".")
     run(sys.executable, "-m", "mypy")
-    run(sys.executable, "-m", "pytest", "tests/", "-q", "-p", "no:cacheprovider")
+    run(sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider")  # the testpaths in pyproject.toml
     run(uv, "lock", "--check")
 
     today = datetime.date.today()
@@ -172,8 +237,10 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory() as folder:
         export = Path(folder)
-        export_tracked_files(export)
+        export_tracked_files(export, SPACE_LEAVES_OUT)
         add_private_vision(export)
+        add_private_personalities(export)
+        check_robot_upload(export)
         secrets = local_secrets(ROOT / ".env")
         for path in export.rglob("*"):
             if path.name == ".env" or (

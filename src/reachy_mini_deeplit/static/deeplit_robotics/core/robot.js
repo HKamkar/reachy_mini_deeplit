@@ -3,7 +3,7 @@
  * Pages read these observables; nothing else polls the robot for them.
  */
 
-import { call, connection, listen } from "./rpc.js";
+import { call, connection, listen, whenQuiet } from "./rpc.js";
 import { observable } from "./store.js";
 import { personalityName } from "./format.js";
 
@@ -54,6 +54,8 @@ export function startRobotState() {
   connection.watch((state) => {
     if (state !== "online") return;
     void refreshPersonality();
-    void refreshAccessory();
+    // Asking the reader can take a second without one (it waits for an answer), and the robot answers calls in
+    // turn: ask once the page's own calls are answered, so the page never waits behind it.
+    void whenQuiet().then(refreshAccessory);
   });
 }

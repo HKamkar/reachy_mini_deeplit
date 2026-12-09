@@ -1,29 +1,6 @@
 /* Vision: the switches in the order people think of them, and the field: a top-down view around the robot. */
 
 @layer pages {
-  .vision {
-    display: grid;
-    gap: var(--space-5);
-    align-items: start;
-  }
-  .vision__col {
-    display: grid;
-    gap: var(--space-5);
-    min-width: 0;
-  }
-  .vision__col > .section + .section {
-    margin-top: 0;
-  }
-  /* On a phone the field comes first: what the robot sees is why people open this page. */
-  @media (max-width: 991px) {
-    .vision__col {
-      display: contents;
-    }
-    #vision-sees {
-      order: -1;
-    }
-  }
-
   .vision a.btn {
     text-decoration: none;
   }
@@ -80,7 +57,7 @@
   }
 
   /* The field */
-  .field {
+  .radar {
     position: relative;
     width: 100%;
     max-width: 30rem;
@@ -88,51 +65,51 @@
     aspect-ratio: 1;
     --track-move: calc(var(--duration-slow) * 2);
   }
-  .field__svg {
+  .radar__svg {
     width: 100%;
     height: 100%;
     overflow: visible;
   }
-  .field__disc {
+  .radar__disc {
     fill: var(--surface-sunken);
   }
-  .field__ring {
+  .radar__ring {
     fill: none;
     stroke: var(--border);
     stroke-width: 0.6;
   }
-  .field__ring--outer {
+  .radar__ring--outer {
     stroke: var(--border-strong);
     stroke-width: 0.8;
   }
-  .field__axis {
+  .radar__axis {
     stroke: var(--border);
     stroke-width: 0.4;
     stroke-dasharray: 1.5 3;
   }
-  .field__tick {
+  .radar__tick {
     stroke: var(--border-strong);
     stroke-width: 0.8;
     stroke-linecap: round;
   }
-  .field__compass {
+  .radar__compass {
     fill: var(--text-muted);
     font: 500 9px var(--font-body);
     text-anchor: middle;
   }
-  .field__stop--near {
+  .radar__stop--near {
     stop-color: var(--purple);
     stop-opacity: 0.42;
   }
-  .field__stop--far {
+  .radar__stop--far {
     stop-color: var(--purple);
     stop-opacity: 0.04;
   }
-  .field__view,
-  .field__view-edge {
+  .radar__view,
+  .radar__view-edge {
     transition: opacity var(--duration-slow) var(--ease-out);
   }
-  .field__view-edge {
+  .radar__view-edge {
     fill: none;
     stroke: var(--purple-text);
     stroke-opacity: 0.45;
@@ -141,12 +118,12 @@
   }
 
   /* The robot: purple, its own perception; the eyes close when it is not looking. */
-  .field__robot-body {
+  .radar__robot-body {
     fill: var(--surface-raised);
     stroke: var(--purple-text);
     stroke-width: 1.4;
   }
-  .field__robot-eye {
+  .radar__robot-eye {
     fill: var(--purple-text);
     transform-box: fill-box;
     transform-origin: center;
@@ -156,51 +133,51 @@
   }
 
   /* Tracks: a tomato dot for a person (alive, live), a purple ring for a thing; faded when out of view. */
-  .field__track,
-  .field__pos,
-  .field__upright {
+  .radar__track,
+  .radar__pos,
+  .radar__upright {
     transition: transform var(--track-move) var(--ease-in-out);
   }
-  .field__track {
+  .radar__track {
     transition:
       transform var(--track-move) var(--ease-in-out),
       opacity var(--duration-slow) var(--ease-out);
   }
-  .field__track.is-entering,
-  .field__track.is-leaving {
+  .radar__track.is-entering,
+  .radar__track.is-leaving {
     opacity: 0;
   }
-  .field__track.is-out {
+  .radar__track.is-out {
     opacity: 0.42;
   }
-  .field__mark {
+  .radar__mark {
     stroke-width: 1.6;
   }
-  .field__halo {
+  .radar__halo {
     fill: none;
   }
-  .field__track[data-kind="person"] .field__mark {
+  .radar__track[data-kind="person"] .radar__mark {
     fill: var(--tomato);
     stroke: var(--surface-sunken);
   }
-  .field__track[data-kind="person"] .field__halo {
+  .radar__track[data-kind="person"] .radar__halo {
     fill: var(--accent-soft);
   }
-  .field__track[data-kind="thing"] .field__mark {
+  .radar__track[data-kind="thing"] .radar__mark {
     fill: var(--surface-sunken);
     stroke: var(--purple-text);
   }
-  .field__track.is-out .field__mark {
+  .radar__track.is-out .radar__mark {
     stroke-dasharray: 2 1.6;
   }
-  .field__track.is-out[data-kind="person"] .field__mark {
+  .radar__track.is-out[data-kind="person"] .radar__mark {
     fill: var(--surface-sunken);
     stroke: var(--tomato);
   }
-  .field__track.is-out .field__halo {
+  .radar__track.is-out .radar__halo {
     fill: none;
   }
-  .field__label {
+  .radar__label {
     fill: var(--text);
     font: 500 8.4px var(--font-body);
     text-anchor: middle;
@@ -211,67 +188,67 @@
   }
 
   /* States: each one looks like itself. */
-  .field[data-state="loading"] .field__view,
-  .field[data-state="loading"] .field__view-edge,
-  .field[data-state="off"] .field__view,
-  .field[data-state="off"] .field__view-edge,
-  .field[data-state="not_installed"] .field__view,
-  .field[data-state="not_installed"] .field__view-edge {
+  .radar[data-state="loading"] .radar__view,
+  .radar[data-state="loading"] .radar__view-edge,
+  .radar[data-state="off"] .radar__view,
+  .radar[data-state="off"] .radar__view-edge,
+  .radar[data-state="not_installed"] .radar__view,
+  .radar[data-state="not_installed"] .radar__view-edge {
     opacity: 0;
   }
-  .field[data-state="off"] .field__robot-eye,
-  .field[data-state="camera_off"] .field__robot-eye,
-  .field[data-state="loading"] .field__robot-eye {
+  .radar[data-state="off"] .radar__robot-eye,
+  .radar[data-state="camera_off"] .radar__robot-eye,
+  .radar[data-state="loading"] .radar__robot-eye {
     transform: scaleY(0.22);
     fill: var(--text-muted);
   }
-  .field[data-state="off"] .field__robot-body,
-  .field[data-state="loading"] .field__robot-body {
+  .radar[data-state="off"] .radar__robot-body,
+  .radar[data-state="loading"] .radar__robot-body {
     stroke: var(--text-muted);
   }
-  .field[data-state="starting"] .field__view {
+  .radar[data-state="starting"] .radar__view {
     animation: field-wake 1.6s var(--ease-in-out) infinite;
   }
-  .field[data-state="camera_off"] .field__view {
+  .radar[data-state="camera_off"] .radar__view {
     opacity: 0.15;
   }
-  .field[data-state="no_camera"] .field__view {
+  .radar[data-state="no_camera"] .radar__view {
     opacity: 0.3;
   }
-  .field[data-state="no_camera"] .field__view-edge {
+  .radar[data-state="no_camera"] .radar__view-edge {
     stroke: var(--warning);
     stroke-opacity: 0.8;
   }
-  .field[data-state="not_installed"] .field__disc {
+  .radar[data-state="not_installed"] .radar__disc {
     fill: none;
   }
-  .field[data-state="not_installed"] .field__ring,
-  .field[data-state="not_installed"] .field__robot-body {
+  .radar[data-state="not_installed"] .radar__ring,
+  .radar[data-state="not_installed"] .radar__robot-body {
     stroke-dasharray: 2 2.6;
   }
-  .field[data-state="not_installed"] .field__robot-body {
+  .radar[data-state="not_installed"] .radar__robot-body {
     fill: none;
     stroke: var(--purple-text);
     stroke-opacity: 0.7;
   }
-  .field[data-state="not_installed"] .field__robot-eye {
+  .radar[data-state="not_installed"] .radar__robot-eye {
     opacity: 0;
   }
-  .field[data-state="not_installed"] .field__tick,
-  .field[data-state="not_installed"] .field__axis {
+  .radar[data-state="not_installed"] .radar__tick,
+  .radar[data-state="not_installed"] .radar__axis {
     opacity: 0.5;
   }
-  .field[data-state="error"] .field__view {
+  .radar[data-state="error"] .radar__view {
     opacity: 0.12;
   }
-  .field[data-state="error"] .field__view-edge {
+  .radar[data-state="error"] .radar__view-edge {
     stroke: var(--danger);
     stroke-opacity: 0.8;
   }
-  .field[data-state="error"] .field__robot-body {
+  .radar[data-state="error"] .radar__robot-body {
     stroke: var(--danger);
   }
-  .field[data-state="error"] .field__robot-eye {
+  .radar[data-state="error"] .radar__robot-eye {
     fill: var(--danger);
   }
   @keyframes field-wake {
@@ -364,11 +341,5 @@
     min-width: 3.5em;
     color: var(--text);
     text-align: right;
-  }
-
-  @media (min-width: 992px) {
-    .vision {
-      grid-template-columns: minmax(20rem, 25rem) minmax(0, 1fr);
-    }
   }
 }

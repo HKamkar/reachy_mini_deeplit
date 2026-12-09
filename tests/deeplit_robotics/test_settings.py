@@ -20,8 +20,6 @@ from reachy_mini_deeplit.deeplit_robotics.settings import (
 )
 
 
-POSIX_ONLY = pytest.mark.skipif(os.name != "posix", reason="file modes are POSIX-only")
-
 # settings.json as versions 1.1.1 to 1.2.2 wrote it: Pollen's fields and the extension's, readable by its owner only.
 SETTINGS_JSON_1_2 = {
     "azure_api_key": "azure-secret-from-the-page",
@@ -75,7 +73,7 @@ def _write_settings_json_1_2(instance: Path) -> None:
 
 
 def test_the_first_start_moves_the_keys_out_of_settings_json_before_pollen_rewrites_it(tmp_path: Path) -> None:
-    """The services settings survive Pollen's store, which keeps only the fields it knows; the old Azure key goes."""
+    """The services settings survive Pollen's store in a file only its owner reads; the old Azure key goes."""
     _write_settings_json_1_2(tmp_path)
 
     load_settings_into_runtime(tmp_path)
@@ -97,27 +95,8 @@ def test_the_first_start_moves_the_keys_out_of_settings_json_before_pollen_rewri
     # The removed mode falls back to Pollen's default; the language stays.
     assert config.HF_REALTIME_CONNECTION_MODE != "azure"
     assert config.REALTIME_TRANSCRIPTION_LANGUAGE == "fa"
-
-
-@POSIX_ONLY
-def test_the_moved_keys_are_readable_by_their_owner_only(tmp_path: Path) -> None:
-    """The file holding the keys is the app user's from the moment it exists."""
-    _write_settings_json_1_2(tmp_path)
-
-    load_settings_into_runtime(tmp_path)
-
-    assert stat.S_IMODE((tmp_path / DEEPLIT_ROBOTICS_SETTINGS_FILENAME).stat().st_mode) == 0o600
-
-
-def test_settings_json_without_the_extensions_keys_is_left_alone(tmp_path: Path) -> None:
-    """Nothing to move: no file of the extension's, and Pollen's untouched."""
-    update_settings(tmp_path, AppSettings(language="fr"))
-    before = (tmp_path / "settings.json").read_text()
-
-    load_settings_into_runtime(tmp_path)
-
-    assert not (tmp_path / DEEPLIT_ROBOTICS_SETTINGS_FILENAME).exists()
-    assert (tmp_path / "settings.json").read_text() == before
+    if os.name == "posix":  # the file holding the keys is the app user's from the moment it exists
+        assert stat.S_IMODE((tmp_path / DEEPLIT_ROBOTICS_SETTINGS_FILENAME).stat().st_mode) == 0o600
 
 
 def test_saved_settings_win_over_the_environment_and_come_back_after_a_restart(tmp_path: Path) -> None:
@@ -134,24 +113,6 @@ def test_saved_settings_win_over_the_environment_and_come_back_after_a_restart(t
         False,
     )
     assert read_settings(tmp_path) == AppSettings()  # nothing of it in Pollen's file
-
-
-def test_each_setting_starts_from_its_environment_variable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """The .env names stay those of earlier versions."""
-    monkeypatch.setenv("DEEPLIT_SERVICES_URL", " https://services.example.net ")
-    monkeypatch.setenv("DEEPLIT_SERVICES_API_KEY", "k" * 32)
-    monkeypatch.setenv("DEEPLIT_SPEAKERS_ENABLED", "off")
-
-    load_settings(tmp_path)
-
-    assert (settings.services_url, settings.services_api_key) == ("https://services.example.net", "k" * 32)
-    assert settings.speakers_enabled is False
-
-
-def test_an_unknown_setting_is_refused(tmp_path: Path) -> None:
-    """A typo must not be saved silently."""
-    with pytest.raises(TypeError):
-        save_settings(tmp_path, azure_api_key="x")
 
 
 def test_voices_are_told_apart_only_with_the_services_set_up_and_the_switch_on() -> None:
@@ -172,8 +133,8 @@ def _config_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return config_home
 
 
-def test_pollens_app_data_beside_this_apps_is_not_imported(tmp_path: Path, _config_home: Path) -> None:
-    """Pollen's conversation app keeps its own folder next to this one: a fresh install starts empty."""
+def test_the_data_folder_is_the_app_users_own_and_starts_empty(tmp_path: Path, _config_home: Path) -> None:
+    """Pollen's app data next to this app's folder is not imported, and the folder is the app user's only."""
     pollens = _config_home / "reachy_mini" / "conversation_app"
     pollens.mkdir(parents=True)
     (pollens / "settings.json").write_text('{"version": 1, "hf_connection_mode": "local"}')
@@ -184,11 +145,5 @@ def test_pollens_app_data_beside_this_apps_is_not_imported(tmp_path: Path, _conf
     assert resolved == _config_home / "reachy_mini" / "deeplit"
     assert not (resolved / "settings.json").exists()
     assert not (resolved / "memory.v1.json").exists()
-
-
-@POSIX_ONLY
-def test_the_data_folder_is_the_app_users_only(tmp_path: Path, _config_home: Path) -> None:
-    """Settings hold keys and memory what the household said."""
-    resolved = resolve_instance_path(tmp_path / "site-packages")
-
-    assert stat.S_IMODE(resolved.stat().st_mode) == 0o700
+    if os.name == "posix":  # settings hold keys and memory what the household said
+        assert stat.S_IMODE(resolved.stat().st_mode) == 0o700

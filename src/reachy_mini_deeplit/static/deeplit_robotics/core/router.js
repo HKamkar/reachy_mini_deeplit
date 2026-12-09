@@ -10,15 +10,21 @@ export const currentRoute = observable(null);
 
 /**
  * @param {Array<{name: string, path: string, load: () => Promise<{mount: Function}>}>} routes
- * @param {{outlet: HTMLElement, fallback: string, onError: (error: unknown, outlet: HTMLElement) => void}} options
+ * @param {{outlet: HTMLElement, fallback: string, onError: (error: unknown, outlet: HTMLElement) => void,
+ *   redirects?: Record<string, (params: URLSearchParams) => string>}} options  old address -> its new one
  */
-export function createRouter(routes, { outlet, fallback, onError }) {
+export function createRouter(routes, { outlet, fallback, onError, redirects = {} }) {
   const byPath = new Map(routes.map((route) => [route.path, route]));
   let controller = null;
   let token = 0;
 
   function parse() {
-    const [path, query = ""] = (location.hash || "#/").split("?");
+    let [path, query = ""] = (location.hash || "#/").split("?");
+    const moved = redirects[path];
+    if (moved) {
+      history.replaceState(null, "", moved(new URLSearchParams(query)));
+      [path, query = ""] = location.hash.split("?");
+    }
     return { route: byPath.get(path) || byPath.get(fallback), params: new URLSearchParams(query) };
   }
 

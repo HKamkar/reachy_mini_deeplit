@@ -8,7 +8,7 @@ import { h } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { startTheme } from "../core/theme.js";
 import { button, field, input } from "../ui/controls.js";
-import { notice } from "../ui/layout.js";
+import { brandMark, notice } from "../ui/layout.js";
 
 const CODE_LENGTH = 6;
 
@@ -69,12 +69,7 @@ function mount(root) {
       h(
         "section",
         { class: "sign-in__panel", "aria-labelledby": "sign-in-title" },
-        h(
-          "div",
-          { class: "sign-in__brand" },
-          h("span", { class: "sign-in__logo", role: "img", "aria-label": "deeplit®" }),
-          h("span", { class: "sign-in__product" }, "Robotics")
-        ),
+        h("div", { class: "brand sign-in__brand", role: "img", "aria-label": "deeplit® Robotics" }, ...brandMark({ robot: null })),
         h("h1", { id: "sign-in-title" }, "Sign in to Reachy Mini"),
         h("p", { class: "sign-in__lede" }, "This robot asks who you are before anyone can talk to it or change it."),
         form,

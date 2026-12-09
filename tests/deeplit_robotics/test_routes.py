@@ -80,21 +80,6 @@ def test_backend_config_saves_deeplit_voice_only_with_the_services_set_up(tmp_pa
     assert read_settings(tmp_path).hf_connection_mode == "deeplit"
 
 
-def test_backend_config_leaves_pollens_modes_to_pollen(tmp_path: Path) -> None:
-    """Pollen's handler saves its own modes and refuses unknown ones; the status keeps the extension's fields."""
-    app = _settings_page(tmp_path)
-
-    data = _rpc_call(app, "backend.config", {"hf_mode": "local", "hf_host": "192.168.1.42", "hf_port": 8766})["result"]
-    refused = _rpc_call(app, "backend.config", {"hf_mode": "openai"})
-
-    assert (data["hf_connection_mode"], data["hf_direct_host"], data["app_version"]) == (
-        "local",
-        "192.168.1.42",
-        routes.APP_VERSION,
-    )
-    assert refused["error"]["data"]["reason"] == "invalid_hf_mode"
-
-
 def test_deleting_a_personality_deletes_what_it_remembered_and_said(tmp_path: Path) -> None:
     """A personality created later under the same name starts with nothing of the old one's."""
     save_user_personality("guide", "Be a guide.")
@@ -109,19 +94,14 @@ def test_deleting_a_personality_deletes_what_it_remembered_and_said(tmp_path: Pa
     assert count_turns(tmp_path, "user_personalities/guide") == 0
 
 
-def test_a_personality_that_cannot_be_deleted_keeps_its_memory(tmp_path: Path) -> None:
-    """Pollen refuses to delete a built-in personality: its facts stay."""
-    add_memory_fact(memory_dir(tmp_path, "queen_antennette"), "Promised a story")
+def test_the_page_finds_the_extensions_methods() -> None:
+    """Every method static/deeplit_robotics/ calls is registered in the console."""
+    stream = LocalStream(MagicMock(), SimpleNamespace(media=SimpleNamespace(audio=None, backend=None)))
+    rpc = JsonRpcServer()
 
-    refused = _rpc_call(_settings_page(tmp_path), "personalities.delete", {"name": "queen_antennette"})
+    routes.register_deeplit_robotics_methods(stream, rpc)
 
-    assert refused["error"]["data"]["reason"] == "not_deletable"
-    assert [fact.text for fact in list_memory_facts(memory_dir(tmp_path, "queen_antennette"))] == ["Promised a story"]
-
-
-@pytest.mark.parametrize(
-    "method",
-    [
+    for method in (
         "memory.overview",
         "memory.move",
         "memory.forget_conversation",
@@ -134,13 +114,5 @@ def test_a_personality_that_cannot_be_deleted_keeps_its_memory(tmp_path: Path) -
         "speakers.recent",
         "startup.config",
         "startup.set_enabled",
-    ],
-)
-def test_the_page_finds_the_extensions_methods(tmp_path: Path, method: str) -> None:
-    """Every method static/deeplit_robotics/ calls is registered in the console."""
-    stream = LocalStream(MagicMock(), SimpleNamespace(media=SimpleNamespace(audio=None, backend=None)))
-    rpc = JsonRpcServer()
-
-    routes.register_deeplit_robotics_methods(stream, rpc)
-
-    assert method in rpc._methods
+    ):
+        assert method in rpc._methods, method

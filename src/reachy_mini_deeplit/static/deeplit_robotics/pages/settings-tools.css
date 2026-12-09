@@ -1,36 +1,7 @@
-/* Tools: tool access per personality (also the editor's tool list), and the installed tool sources. */
+/* Settings' Tools sections: tool access per personality (also the editor's tool list), and the installed tool sources. */
 
 @layer pages {
-  .tools-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
-    align-items: start;
-  }
-  .tools-layout > .section + .section {
-    margin-top: 0;
-  }
-  @media (min-width: 1100px) {
-    .tools-layout {
-      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-    }
-    .tools-layout > #tool-sources {
-      position: sticky;
-      top: calc(var(--header-height) + var(--space-5));
-    }
-  }
-
-  /* Who the tools are for */
-  .access-head {
-    display: grid;
-    gap: var(--space-4);
-  }
-  @media (min-width: 640px) {
-    .access-head {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: end;
-    }
-  }
+  /* Who the tools are for: the summary sits beside the personality's select (field()'s aside). */
   .access-summary {
     display: flex;
     align-items: center;
@@ -55,7 +26,7 @@
     transition: opacity var(--duration) var(--ease-out);
   }
 
-  /* The grouped switches (Tools page and the personality editor) */
+  /* The grouped switches (Settings and the personality editor) */
   .tool-picker {
     display: grid;
     gap: var(--space-6);
@@ -109,10 +80,10 @@
     border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   }
   @media (min-width: 1200px) {
-    .tools-layout .tool-group__list {
+    #tool-access .tool-group__list {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .tools-layout .tool-group__list > .toggle-row:nth-child(2) {
+    #tool-access .tool-group__list > .toggle-row:nth-child(2) {
       border-top: 0;
     }
   }
@@ -171,10 +142,6 @@
   }
   .sources__list .rows {
     margin-top: calc(var(--space-2) * -1);
-  }
-  a.tools-back,
-  a.tools-back:hover {
-    text-decoration: none;
   }
   .sources__meta,
   .sources__slug {

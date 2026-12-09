@@ -42,39 +42,30 @@ def test_hugging_face_mode_keeps_pollens_prompt_as_it_was(tmp_path: Path, monkey
     )
 
 
-@pytest.mark.parametrize("mode", ["deployed", "local"])
-def test_other_modes_put_memory_first_and_the_people_rule_last(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+def test_other_modes_put_memory_first_and_deeplit_voice_ends_with_move_only_when_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Without a frame: what the robot remembers, the character and its language rule, then who is speaking."""
-    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", mode)
+    """What the robot remembers, the character and its language rule, who is speaking, and on Deeplit voice the move rule.
+
+    DeepSeek moves the robot unasked: its mode ends the prompt with the rule, where the model follows it best.
+    """
     monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", "de")
     settings.speakers_enabled, settings.services_url, settings.services_api_key = True, "https://r", "k" * 32
     add_memory_fact(memory_dir(tmp_path, HOUSEHOLD_SCOPE), "The family has a cat called Pishi.")
+    for mode, has_rule in (("deployed", False), ("local", False), ("deeplit", True)):
+        monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", mode)
 
-    instructions = prompts_mod.get_session_instructions(instance_path=tmp_path)
+        instructions = prompts_mod.get_session_instructions(instance_path=tmp_path)
 
-    assert instructions.startswith("Things you remember about the user")
-    assert instructions.index("Pishi") < instructions.index(_character("default")) < instructions.index("German")
-    assert instructions.endswith(f"\n\n{PEOPLE_RULE}")
-    assert "# Character" not in instructions
-
-
-@pytest.mark.parametrize(("mode", "has_rule"), [("deeplit", True), ("deployed", False), ("local", False)])
-def test_deeplit_voice_tells_the_model_to_move_only_when_asked(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, has_rule: bool
-) -> None:
-    """DeepSeek moves the robot unasked: its mode ends the prompt with the rule, where the model follows it best."""
-    monkeypatch.setattr(config, "HF_REALTIME_CONNECTION_MODE", mode)
-    monkeypatch.setattr(config, "REALTIME_TRANSCRIPTION_LANGUAGE", "de")
-    settings.speakers_enabled, settings.services_url, settings.services_api_key = True, "https://r", "k" * 32
-
-    instructions = prompts_mod.get_session_instructions(instance_path=tmp_path)
-
-    assert (MOVE_ONLY_WHEN_ASKED in instructions) is has_rule
-    if has_rule:
-        assert instructions.index("German") < instructions.index(PEOPLE_RULE)
-        assert instructions.endswith(f"{PEOPLE_RULE}\n\n{MOVE_ONLY_WHEN_ASKED}")
+        assert instructions.startswith("Things you remember about the user"), mode
+        assert instructions.index("Pishi") < instructions.index(_character("default")) < instructions.index("German")
+        assert "# Character" not in instructions, mode
+        assert (MOVE_ONLY_WHEN_ASKED in instructions) is has_rule, mode
+        if has_rule:
+            assert instructions.index("German") < instructions.index(PEOPLE_RULE)
+            assert instructions.endswith(f"{PEOPLE_RULE}\n\n{MOVE_ONLY_WHEN_ASKED}")
+        else:
+            assert instructions.endswith(f"\n\n{PEOPLE_RULE}"), mode
 
 
 def test_the_seeing_rule_is_there_only_while_the_personality_sees(

@@ -2,7 +2,6 @@
 
 import json
 import time
-import threading
 from typing import Any
 from pathlib import Path
 from dataclasses import field, dataclass
@@ -139,9 +138,17 @@ def _wait(condition: Callable[[], bool], seconds: float = 3.0) -> None:
 
 
 def test_the_thread_feeds_frames_and_reports_what_it_sees() -> None:
-    """Frames with the body's yaw go to the vision; the page gets the line, tracks, counts and the log."""
+    """Frames with the body's yaw go to the vision; the page gets the line, tracks, counts and log, the glances each result."""
+    heard: list[Any] = []
     engine = FakeEngine()
-    feed = _feed(FakeRobot(), engine)
+    feed = live_vision.VisionFeed(
+        FakeRobot(),  # type: ignore[arg-type]
+        camera_enabled=lambda: True,
+        seconds_since_activity=lambda: 0.0,
+        app_stopping=lambda: False,
+        engine_factory=lambda _robot: engine,
+        on_update=heard.append,
+    )
     feed.start()
     _wait(lambda: len(engine.calls) >= 4)
     feed.stop()
@@ -158,6 +165,7 @@ def test_the_thread_feeds_frames_and_reports_what_it_sees() -> None:
     assert lines[0]["found"] == [{"label": "person", "score": 0.9, "yaw": 0.0, "pitch": 0.0}]
     assert lines[0]["view"]["width"] == 90.0 and lines[0]["body_yaw"] == 28.6, "a log can be replayed"
     assert lines[1]["events"][0]["kind"] == "appeared"
+    assert heard[1].events[0]["kind"] == "appeared"
 
 
 def test_idle_and_running_states() -> None:
@@ -172,8 +180,8 @@ def test_idle_and_running_states() -> None:
     assert engine.contexts[0] == {"conversation": False}
 
 
-def test_camera_switched_off_pauses_and_no_frames_says_so() -> None:
-    """The camera switch pauses it; a camera that gives nothing is reported, not fatal."""
+def test_camera_off_no_frames_and_a_broken_model_are_states_on_the_page() -> None:
+    """The camera switch pauses it; no frames or a model that fails to load are reported, never fatal."""
     paused = _feed(FakeRobot(), FakeEngine(), camera=lambda: False)
     paused.start()
     _wait(lambda: paused.status()["state"] == "camera_off")
@@ -183,10 +191,6 @@ def test_camera_switched_off_pauses_and_no_frames_says_so() -> None:
     blind.start()
     _wait(lambda: blind.status()["state"] == "no_camera")
     blind.stop()
-
-
-def test_a_model_that_fails_to_load_is_an_error_on_the_page() -> None:
-    """The conversation never sees it: the thread ends and the page says why."""
 
     def broken(_robot: Any) -> Any:
         raise FileNotFoundError("model not found")
@@ -201,30 +205,6 @@ def test_a_model_that_fails_to_load_is_an_error_on_the_page() -> None:
     feed.start()
     _wait(lambda: feed.status()["state"] == "error")
     assert "model not found" in str(feed.status()["error"])
-
-
-def test_the_app_stopping_ends_the_thread() -> None:
-    """The thread watches the app's stop event, so it never outlives the app."""
-    stopping = threading.Event()
-    feed = live_vision.VisionFeed(
-        FakeRobot(),  # type: ignore[arg-type]
-        camera_enabled=lambda: True,
-        seconds_since_activity=lambda: 0.0,
-        app_stopping=stopping.is_set,
-        engine_factory=lambda _robot: FakeEngine(),
-    )
-    feed.start()
-    _wait(lambda: feed.status()["state"] == "running")
-    stopping.set()
-    _wait(lambda: feed._thread is not None and not feed._thread.is_alive())
-
-
-def test_without_the_package_it_says_not_installed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The public source tree has no vision package: the switch cannot start anything."""
-    monkeypatch.setattr(live_vision, "INSTALLED", False)
-    feed = _feed(FakeRobot(), FakeEngine())
-    feed.start()
-    assert feed.status()["state"] == "not_installed" and feed._thread is None
 
 
 class FakeRpc:
@@ -275,42 +255,3 @@ async def test_the_switch_is_saved_and_starts_and_stops_the_thread(tmp_path: Pat
     turned_off = await rpc.methods["live_vision.set_config"]({"enabled": False})
     assert turned_off["enabled"] is False and turned_off["state"] == "off"
     assert refreshed == [True, True], "the prompt follows the switch at once"
-
-
-@pytest.mark.asyncio
-async def test_a_saved_switch_starts_the_thread_with_the_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Live vision on at the last run is on again after a restart."""
-    monkeypatch.setattr(settings, "live_vision", True)
-    engine = FakeEngine()
-    feed = _feed(FakeRobot(), engine)
-    register_live_vision_methods(
-        FakeRpc(),  # type: ignore[arg-type]
-        instance_path=tmp_path,
-        feed=feed,
-        settings_app=None,
-        refresh_instructions=lambda: _true(),
-    )
-    _wait(lambda: len(engine.calls) >= 1)
-    feed.stop()
-
-
-async def _true() -> bool:
-    return True
-
-
-def test_every_update_reaches_the_glances() -> None:
-    """The feed hands each frame's result to on_update (the glancer)."""
-    heard: list[Any] = []
-    engine = FakeEngine()
-    feed = live_vision.VisionFeed(
-        FakeRobot(),  # type: ignore[arg-type]
-        camera_enabled=lambda: True,
-        seconds_since_activity=lambda: 0.0,
-        app_stopping=lambda: False,
-        engine_factory=lambda _robot: engine,
-        on_update=heard.append,
-    )
-    feed.start()
-    _wait(lambda: len(heard) >= 2)
-    feed.stop()
-    assert heard[1].events[0]["kind"] == "appeared"

@@ -10,7 +10,7 @@ import { call, describeError } from "../core/rpc.js";
 import { ago, avatarFor, personalityName, plural } from "../core/format.js";
 import { button, toggle } from "../ui/controls.js";
 import { toast } from "../ui/overlay.js";
-import { actions, avatar, chip, empty, facts, notice, pageHeader, row, rows, section, skeleton } from "../ui/layout.js";
+import { actions, avatar, chip, empty, facts, notice, pageHeader, row, rows, section, skeleton, split } from "../ui/layout.js";
 
 /** How often the page asks what the robot sees while it is open and visible (the old page's pace). */
 const REFRESH_MS = 2000;
@@ -205,12 +205,12 @@ export async function mount({ root, signal }) {
 
   root.append(
     pageHeader("Vision", { lede: "What Reachy Mini can see, who may use it, and what it sees right now." }),
-    h(
-      "div",
-      { class: "vision" },
-      h("div", { class: "vision__col vision__col--controls" }, cameraSection, liveSection, whoSection),
-      h("div", { class: "vision__col vision__col--view" }, seesSection, tracksSection, glancesSection, diagnosticsSection)
-    )
+    split({
+      className: "vision",
+      lead: [seesSection],
+      side: [cameraSection, liveSection, whoSection],
+      main: [tracksSection, glancesSection, diagnosticsSection],
+    })
   );
 
   render(null);
@@ -534,45 +534,45 @@ function buildField() {
   for (let deg = 0; deg < 360; deg += 30) {
     const [x1, y1] = edge(deg, OUTER);
     const [x2, y2] = edge(deg, OUTER + (deg % 90 ? 3 : 5));
-    ticks.push(s("line", { x1, y1, x2, y2, class: "field__tick" }));
+    ticks.push(s("line", { x1, y1, x2, y2, class: "radar__tick" }));
   }
-  const tracksLayer = s("g", { class: "field__tracks" });
+  const tracksLayer = s("g", { class: "radar__tracks" });
   const svg = s(
     "svg",
-    { class: "field__svg", viewBox: "-128 -128 256 256", role: "img", "aria-label": "Top-down view around Reachy Mini" },
+    { class: "radar__svg", viewBox: "-128 -128 256 256", role: "img", "aria-label": "Top-down view around Reachy Mini" },
     s(
       "defs",
       {},
       s(
         "radialGradient",
         { id: gradientId, cx: "0", cy: "0", r: String(OUTER), gradientUnits: "userSpaceOnUse" },
-        s("stop", { offset: "0", class: "field__stop field__stop--near" }),
-        s("stop", { offset: "1", class: "field__stop field__stop--far" })
+        s("stop", { offset: "0", class: "radar__stop radar__stop--near" }),
+        s("stop", { offset: "1", class: "radar__stop radar__stop--far" })
       )
     ),
-    s("circle", { r: OUTER, class: "field__disc" }),
-    s("path", { d: `M0 0L${lx} ${ly}A${OUTER} ${OUTER} 0 0 1 ${rx} ${ry}Z`, class: "field__view", fill: `url(#${gradientId})` }),
-    s("path", { d: `M${lx} ${ly}L0 0L${rx} ${ry}`, class: "field__view-edge" }),
-    s("circle", { r: RINGS.close, class: "field__ring" }),
-    s("circle", { r: RINGS.mid, class: "field__ring" }),
-    s("circle", { r: OUTER, class: "field__ring field__ring--outer" }),
-    s("line", { x1: 0, y1: -OUTER, x2: 0, y2: OUTER, class: "field__axis" }),
-    s("line", { x1: -OUTER, y1: 0, x2: OUTER, y2: 0, class: "field__axis" }),
+    s("circle", { r: OUTER, class: "radar__disc" }),
+    s("path", { d: `M0 0L${lx} ${ly}A${OUTER} ${OUTER} 0 0 1 ${rx} ${ry}Z`, class: "radar__view", fill: `url(#${gradientId})` }),
+    s("path", { d: `M${lx} ${ly}L0 0L${rx} ${ry}`, class: "radar__view-edge" }),
+    s("circle", { r: RINGS.close, class: "radar__ring" }),
+    s("circle", { r: RINGS.mid, class: "radar__ring" }),
+    s("circle", { r: OUTER, class: "radar__ring radar__ring--outer" }),
+    s("line", { x1: 0, y1: -OUTER, x2: 0, y2: OUTER, class: "radar__axis" }),
+    s("line", { x1: -OUTER, y1: 0, x2: OUTER, y2: 0, class: "radar__axis" }),
     ticks,
-    s("text", { x: 0, y: -OUTER - 11, class: "field__compass" }, "Ahead"),
-    s("text", { x: 0, y: OUTER + 18, class: "field__compass" }, "Behind"),
-    s("text", { x: -OUTER - 15, y: 3, class: "field__compass field__compass--side" }, "Left"),
-    s("text", { x: OUTER + 16, y: 3, class: "field__compass field__compass--side" }, "Right"),
+    s("text", { x: 0, y: -OUTER - 11, class: "radar__compass" }, "Ahead"),
+    s("text", { x: 0, y: OUTER + 18, class: "radar__compass" }, "Behind"),
+    s("text", { x: -OUTER - 15, y: 3, class: "radar__compass radar__compass--side" }, "Left"),
+    s("text", { x: OUTER + 16, y: 3, class: "radar__compass radar__compass--side" }, "Right"),
     tracksLayer,
     s(
       "g",
-      { class: "field__robot" },
-      s("circle", { r: 12, class: "field__robot-body" }),
-      s("ellipse", { cx: -4.4, cy: -3.2, rx: 2.6, ry: 2.6, class: "field__robot-eye" }),
-      s("ellipse", { cx: 4.4, cy: -3.2, rx: 2.6, ry: 2.6, class: "field__robot-eye" })
+      { class: "radar__robot" },
+      s("circle", { r: 12, class: "radar__robot-body" }),
+      s("ellipse", { cx: -4.4, cy: -3.2, rx: 2.6, ry: 2.6, class: "radar__robot-eye" }),
+      s("ellipse", { cx: 4.4, cy: -3.2, rx: 2.6, ry: 2.6, class: "radar__robot-eye" })
     )
   );
-  const el = h("div", { class: "field", dataset: { state: "loading" } }, svg);
+  const el = h("div", { class: "radar", dataset: { state: "loading" } }, svg);
 
   /** id -> {node, angle (unwrapped, so a move across behind turns the short way), leaving timer} */
   const nodes = new Map();
@@ -625,11 +625,11 @@ function buildField() {
   }
 
   function trackNode() {
-    const label = s("text", { y: 16, class: "field__label" });
+    const label = s("text", { y: 16, class: "radar__label" });
     const node = s(
       "g",
-      { class: "field__track" },
-      s("g", { class: "field__pos" }, s("g", { class: "field__upright" }, s("circle", { r: 8, class: "field__halo" }), s("circle", { r: 4.2, class: "field__mark" }), label))
+      { class: "radar__track" },
+      s("g", { class: "radar__pos" }, s("g", { class: "radar__upright" }, s("circle", { r: 8, class: "radar__halo" }), s("circle", { r: 4.2, class: "radar__mark" }), label))
     );
     node.label = label;
     return node;

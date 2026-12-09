@@ -1,7 +1,8 @@
 /**
- * Tools: what each personality may use (profile_tools.*), and the tool sources installed on the robot: Hugging Face
- * Spaces and custom MCP servers (tool_spaces.*). Seeing (the camera and Live vision) is set on the Vision page, so it
- * shows here as one link, and saving keeps those tools as they are.
+ * Tools: two Settings sections. What each personality may use (profile_tools.*), and the tool sources installed on
+ * the robot: Hugging Face Spaces and custom MCP servers (tool_spaces.*). Seeing (the camera and Live vision) is set on
+ * the Vision page, so it shows here as one link, and saving keeps those tools as they are.
+ * Settings imports toolsSections() and places them; everything here ends with `signal`.
  *
  * Also exports toolPicker(), the grouped tool switches the personality editor uses too.
  */
@@ -10,7 +11,7 @@ import { h, on, useStyle } from "../core/dom.js";
 import { call, describeError } from "../core/rpc.js";
 import { avatarFor, personalityName, plural, toolName } from "../core/format.js";
 import { button, field, iconButton, input, select, toggle } from "../ui/controls.js";
-import { avatar, chip, empty, notice, pageHeader, row, rows, section, skeleton } from "../ui/layout.js";
+import { avatar, chip, empty, notice, row, rows, section, skeleton } from "../ui/layout.js";
 import { confirm, icon, spinner, toast } from "../ui/overlay.js";
 
 const TOOL_SOURCE_TIMEOUT_MS = 60000;
@@ -33,6 +34,7 @@ const BUILT_IN = Object.freeze({
   idle_do_nothing: "Stays still and quiet when nothing is happening.",
   move_head: "Turns its head left, right, up or down.",
   robot_status: "Answers questions about itself: name, software, Wi-Fi, account.",
+  signature_move: "Plays this personality's own moves, when it has some.",
   sweep_look: "Looks around the room, from left to right.",
   volume_control: "Reads or changes its speaker and microphone volume.",
 });
@@ -41,16 +43,6 @@ const SOURCE_REASONS = Object.freeze({
   invalid_tool_space_slug: "Enter a Space as owner/name, or the full URL of an MCP server.",
   tool_spaces_unavailable: "Could not read the installed tool sources.",
 });
-
-/** A line icon this page needs that the shared set lacks (same 24 grid, stroke 1.6). */
-export function localIcon(paths, size = 18) {
-  const span = h("span", { class: "icon", style: { "--icon-size": `${size}px` } });
-  span.innerHTML =
-    `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.6" ` +
-    `stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">${paths}</svg>`;
-  return span;
-}
-const CHEVRON_LEFT = '<path d="m15 18-6-6 6-6"/>';
 
 /** Group label for a catalog entry. */
 function groupFor(tool) {
@@ -172,19 +164,19 @@ export function toolPicker({ onChange } = {}) {
   return el;
 }
 
-export async function mount({ root, signal, params }) {
-  await useStyle("/static/deeplit_robotics/pages/tools.css");
+/** The Tools and Tool sources sections, for the personality `profile` (the one talking now when empty). */
+export function toolsSections({ signal, profile: firstProfile = null } = {}) {
+  void useStyle("/static/deeplit_robotics/pages/settings-tools.css");
 
-  const fromPersonalities = params.get("from") === "personalities";
-  let profile = params.get("profile");
+  let profile = firstProfile;
   let payload = null;
   let busy = false;
 
   /* Tool access */
   const profileSelect = select([], {});
-  const profileField = field("Personality", profileSelect, { hint: "Each personality has its own set of tools." });
   profileSelect.control.disabled = true;
   const summary = h("div", { class: "access-summary", hidden: true });
+  const profileField = field("Personality", profileSelect, { hint: "Each personality has its own set of tools.", aside: summary });
   const accessNotice = notice();
   const picker = toolPicker({ onChange: syncBar });
   const pickerHome = h("div", { class: "access-tools" }, skeleton(6));
@@ -197,13 +189,13 @@ export async function mount({ root, signal, params }) {
   const saveBar = h("div", { class: "savebar", hidden: true }, barText, h("div", { class: "savebar__actions" }, discardButton, saveButton));
 
   const access = section(
-    "Tool access",
+    "Tools",
     {
       id: "tool-access",
       description: "Switch on what this personality may use. Changes apply when you save; the conversation restarts if it is talking now.",
       actions: resetButton,
     },
-    h("div", { class: "access-head" }, profileField, summary),
+    profileField,
     accessNotice,
     pickerHome,
     saveBar
@@ -255,15 +247,6 @@ export async function mount({ root, signal, params }) {
     sourceList,
     sourceNotice,
     form
-  );
-
-  const back = fromPersonalities
-    ? h("a", { class: "btn btn--ghost btn--sm tools-back", href: "#/personalities" }, localIcon(CHEVRON_LEFT, 16), h("span", { class: "btn__label" }, "Personalities"))
-    : null;
-
-  root.append(
-    pageHeader("Tools", { lede: "What each personality can do, and where its tools come from.", actions: back }),
-    h("div", { class: "tools-layout" }, access, sources)
   );
 
   /* Wiring */
@@ -320,9 +303,6 @@ export async function mount({ root, signal, params }) {
     renderSummary();
     if (!editable) accessNotice.show("Tools are locked on this robot.", "warning");
     syncBar();
-    const query = new URLSearchParams({ profile: next.profile });
-    if (fromPersonalities) query.set("from", "personalities");
-    history.replaceState(null, "", `#/tools?${query}`);
   }
 
   function renderSummary() {
@@ -543,4 +523,6 @@ export async function mount({ root, signal, params }) {
       sourceNotice.show(`Could not remove it: ${describeError(error)}`, "danger");
     }
   }
+
+  return [access, sources];
 }
