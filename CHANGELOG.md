@@ -7,6 +7,15 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.8.2 (2026-12-09)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.1 (commit 2679150).
+
+- Vision page: the map shows where the head looks, turning with it, and each glance toward someone who comes in.
+- Vision page: people placed by distance (from the size of a face), a fading trail of each person's last minute, and a replay of that minute.
+- Live vision's debug log: what moved the head, who spoke when (no words), the robot's moves, looks and glances with reasons, load and temperature, and a Mark box to note what is really happening.
+
+
 ## 1.8.1 (2026-12-09)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.1 (commit 2679150).
