@@ -176,7 +176,7 @@ export async function mount({ root, signal }) {
     h(
       "li",
       { class: "vision__legend-note" },
-      "Ahead is where Reachy faces at rest: the room stays still and the robot turns on it. Rings 1 m apart. Distance comes from the size of a face, so a child may show a little farther away. Dashed ring: direction only."
+      "Ahead is where Reachy faces at rest: the room stays still and the robot turns on it. Rings 1 m apart. Distance comes from the size of a face or a known object, so a child may show a little farther away. Dashed ring: direction only."
     )
   );
   /* Replay the last minute: a scrubber under the field, live at the right end. */
