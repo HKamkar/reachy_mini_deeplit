@@ -7,6 +7,14 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.8.3 (2026-12-09)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.1 (commit 2679150).
+
+- Vision page: the map stays fixed to the room, so people and things no longer jump when the robot turns its body; a small mark shows which way the body faces.
+- Live vision: head turns are now measured over the camera frame's time, so the speed checks see fast turns and fewer people jump between frames.
+
+
 ## 1.8.2 (2026-12-09)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.1 (commit 2679150).
