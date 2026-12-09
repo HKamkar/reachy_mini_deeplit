@@ -91,7 +91,7 @@ function radiusOf(metres) {
   return Math.max(18, Math.min(metres * METRE, OUTER - 4));
 }
 
-/** Map point of a direction from the body (plus is left) at a radius. */
+/** Map point of a direction in the room (plus is left) at a radius. */
 function pointAt(yaw, radius) {
   const a = (yaw * Math.PI) / 180;
   return [-Math.sin(a) * radius, -Math.cos(a) * radius];
@@ -171,11 +171,12 @@ export async function mount({ root, signal }) {
     h("li", {}, h("span", { class: "vision__glyph vision__glyph--thing", "aria-hidden": "true" }), "Thing"),
     h("li", {}, h("span", { class: "vision__glyph vision__glyph--person is-out", "aria-hidden": "true" }), "Out of view"),
     h("li", {}, h("span", { class: "vision__glyph vision__glyph--gaze", "aria-hidden": "true" }), "Where it looks"),
+    h("li", {}, h("span", { class: "vision__glyph vision__glyph--base", "aria-hidden": "true" }), "Body faces"),
     h("li", {}, h("span", { class: "vision__glyph vision__glyph--trail", "aria-hidden": "true" }), "Last minute"),
     h(
       "li",
       { class: "vision__legend-note" },
-      "Rings 1 m apart. Distance comes from the size of a face, so a child may show a little farther away. Dashed ring: direction only."
+      "Ahead is where Reachy faces at rest: the room stays still and the robot turns on it. Rings 1 m apart. Distance comes from the size of a face, so a child may show a little farther away. Dashed ring: direction only."
     )
   );
   /* Replay the last minute: a scrubber under the field, live at the right end. */
@@ -343,6 +344,7 @@ export async function mount({ root, signal }) {
     replayButton.disabled = scrub.disabled = !trails.length && !replay;
     const looking = ["running", "camera_off", "no_camera"].includes(state);
     field.setGaze(looking ? config.view : null);
+    field.setBody(looking ? config.body_yaw : 0);
     if (looking) field.showGlance(config.last_glance);
     legend.hidden = !["running", "camera_off", "no_camera"].includes(state);
     renderTracks(tracks, state);
@@ -645,8 +647,10 @@ export async function mount({ root, signal }) {
 }
 
 /**
- * The field: the robot at the centre facing up, rings for distance, the camera's view as a wedge ahead, and each
- * track at its direction from the body. Track nodes are kept by id and moved with CSS transitions, never redrawn.
+ * The field, in the room: "Ahead" is where the robot faces at rest. Rings for distance, each track at its direction in
+ * the room, and the robot turning at the centre: its base (a notch) with the body, its face and the camera's wedge
+ * with the head. Drawn from the body instead, the whole room jumped each time an emotion turned it (up to 57 degrees,
+ * robot log 2026-12-09). Track nodes are kept by id and moved with CSS transitions, never redrawn.
  */
 function buildField() {
   const gradientId = uid("field-view");
@@ -680,6 +684,8 @@ function buildField() {
     s("ellipse", { cx: 4.4, cy: -3.2, rx: 2.6, ry: 2.6, class: "radar__robot-eye" })
   );
   const gaze = s("g", { class: "radar__gaze" }, view, viewEdge, beam, robot);
+  // Where the body faces: a notch just outside the robot's face, turning with the base, drawn above the wedge.
+  const base = s("g", { class: "radar__base" }, s("path", { d: "M-6 -12.5L0 -20.5L6 -12.5Z" }));
   // A glance toward someone who just appeared: a line that shows for a moment.
   const glance = s("g", { class: "radar__glance" }, s("line", { x1: 0, y1: -15, x2: 0, y2: -(OUTER - 4) }), s("circle", { cy: -(OUTER - 4), r: 2.4 }));
   const svg = s(
@@ -715,7 +721,8 @@ function buildField() {
     trailsLayer,
     ghostLayer,
     tracksLayer,
-    gaze
+    gaze,
+    base
   );
   view.setAttribute("fill", `url(#${gradientId})`);
   const el = h("div", { class: "radar", dataset: { state: "loading" } }, svg);
@@ -735,6 +742,12 @@ function buildField() {
       viewEdge.setAttribute("d", e);
     }
     svg.setAttribute("aria-label", direction ? `Top-down view around Reachy Mini, looking ${sideOf(yaw)}` : "Top-down view around Reachy Mini");
+  }
+
+  let bodyAngle = 0;
+  function setBody(yaw) {
+    bodyAngle += wrap((Number(yaw) || 0) - bodyAngle);
+    base.style.transform = `rotate(${(-bodyAngle).toFixed(2)}deg)`;
   }
 
   let glanceShown = 0;
@@ -807,7 +820,7 @@ function buildField() {
     const seen = new Set();
     const ordered = [...tracks].sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
     for (const track of ordered) {
-      const yaw = Number(track.relative_yaw) || 0;
+      const yaw = Number(track.yaw) || 0;
       // Tracks close together on the same ring step outward so their labels stay readable.
       const base = baseRadius(track);
       const crowd = base === UNKNOWN_RING ? placed.filter((p) => p.base === base && Math.abs(wrap(p.yaw - yaw)) < 12).length : 0;
@@ -871,7 +884,7 @@ function buildField() {
     if (node.label.textContent !== track.label) node.label.textContent = track.label;
   }
 
-  return { el, update, setGaze, showGlance, drawTrails, setReplay };
+  return { el, update, setGaze, setBody, showGlance, drawTrails, setReplay };
 }
 
 /** "straight ahead", "20° left", "35° right". */

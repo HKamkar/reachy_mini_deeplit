@@ -1,6 +1,6 @@
 """Live vision: Deeplit Robotics vision on the robot's own board, in one low-priority thread of the app.
 
-The thread takes the SDK's camera frames with the head pose read just before and just after each grab, and gives
+The thread takes the SDK's camera frames with the head pose read 150 ms before and just after each grab, and gives
 them to the vision package on its schedule (faces once a second, a yolo26n frame every 5 s in conversation, slower
 when idle). Nothing leaves the robot and no pixel is kept. The package is private: the release adds it to the
 private Space only, so a source tree without it shows Live vision as not installed.
@@ -46,6 +46,9 @@ CONVERSATION_IDLE_AFTER_S = 60.0
 TICK_S = 0.1
 # The daemon's local feed brings a frame every 100 ms and get_frame() waits only 20 ms.
 FRAME_WAIT_S = 0.5
+# The head pose is read this long before the grab too, so the head-speed limits see a turn: over the grab alone
+# (6 ms) they never did, and frames taken while an emotion turned the robot were used (robot log 2026-12-09).
+POSE_SPAN_S = 0.15
 PAUSE_S = 0.5
 CPU_WINDOW_S = 60.0
 # The debug log: about 30 minutes of conversation (one face frame a second, one yolo frame every 5 s).
@@ -249,10 +252,14 @@ class VisionFeed:
             self._stop.wait(TICK_S)
             return
         r_before = self._camera_orientation()
+        read_at = time.monotonic()
+        if self._stop.wait(POSE_SPAN_S):
+            return
         grabbed_at = time.monotonic()
         frame = self._grab()
         grab_seconds = time.monotonic() - grabbed_at
         r_after = self._camera_orientation()
+        pose_seconds = time.monotonic() - read_at
         stats = self._stats
         if frame is None:
             if stats is not None:
@@ -261,7 +268,7 @@ class VisionFeed:
             self._stop.wait(PAUSE_S)
             return
         body_yaw = math.degrees(self._robot.get_current_joint_positions()[0][0])
-        update = engine.run(work, frame, r_before, r_after, body_yaw, time.monotonic(), grab_seconds=grab_seconds)
+        update = engine.run(work, frame, r_before, r_after, body_yaw, time.monotonic(), grab_seconds=pose_seconds)
         if not self._header:
             self._header = _header(engine, frame)
         self._record(update, grab_seconds)
@@ -342,7 +349,8 @@ class VisionFeed:
                 "cpu_percent": share,
                 "median_ms": {name: round(float(np.median(values)), 1) for name, values in self._timings.items()},
                 "log_frames": len(self._log),
-                "view": _view_from_body(latest),
+                "view": _view_in_room(latest),
+                "body_yaw": getattr(latest, "body_yaw", 0.0) if latest is not None else 0.0,
                 "trails": getattr(latest, "trails", []) if latest is not None else [],
             }
 
@@ -380,13 +388,16 @@ class VisionFeed:
         )
 
 
-def _view_from_body(update: Any) -> dict[str, float] | None:
-    """Where the camera looked in the latest frame, seen from the robot's body (yaw: plus is left), for the map."""
+def _view_in_room(update: Any) -> dict[str, float] | None:
+    """Where the camera looked in the latest frame, in the room (yaw 0 where the robot faces at rest; plus is left).
+
+    The map is drawn in the room, not from the body: Pollen's emotions turn the body up to 57 degrees, and a map drawn
+    from it made the whole room jump with each turn (robot log 2026-12-09).
+    """
     view = getattr(update, "view", None) if update is not None else None
     if not view:
         return None
-    body = float(getattr(update, "body_yaw", 0.0))
-    yaw = -((body - float(view["yaw"]) + 180.0) % 360.0 - 180.0)
+    yaw = (float(view["yaw"]) + 180.0) % 360.0 - 180.0
     return {"yaw": round(yaw, 1), "pitch": float(view["pitch"]), "width": float(view["width"])}
 
 

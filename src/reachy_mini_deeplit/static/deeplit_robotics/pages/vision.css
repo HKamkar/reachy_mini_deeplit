@@ -126,9 +126,19 @@
     stroke-dasharray: 2 2.5;
   }
 
-  /* Where the head looks: the wedge, the beam and the robot's face turn together, at the tracks' pace. */
-  .radar__gaze {
+  /* Where the head looks: the wedge, the beam and the robot's face turn together, at the tracks' pace; the base's
+     notch turns with the body. */
+  .radar__gaze,
+  .radar__base {
     transition: transform var(--track-move) var(--ease-in-out);
+  }
+  /* Above the wedge, with the labels' halo, so it reads on the wedge and on the plain map in both themes. */
+  .radar__base path {
+    fill: var(--text);
+    stroke: var(--surface-sunken);
+    stroke-width: 2px;
+    paint-order: stroke;
+    stroke-linejoin: round;
   }
   .radar__beam {
     stroke: var(--purple-text);
@@ -219,6 +229,7 @@
   .radar__label {
     fill: var(--text);
     font: 500 8.4px var(--font-body);
+    text-rendering: geometricPrecision; /* Chromium at 320 px split small scaled labels ("pers on") */
     text-anchor: middle;
     paint-order: stroke;
     stroke: var(--surface-sunken);
@@ -438,6 +449,14 @@
     height: 2px;
     border-radius: 1px;
     background: var(--purple-text);
+  }
+  /* The body's notch: a small triangle in the text colour. */
+  .vision__glyph--base {
+    width: 10px;
+    height: 9px;
+    border-radius: 0;
+    background: var(--text);
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
   }
   /* The trail: a short tomato stroke. */
   .vision__glyph--trail {

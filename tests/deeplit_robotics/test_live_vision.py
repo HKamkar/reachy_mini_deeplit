@@ -280,10 +280,10 @@ def test_a_look_counts_two_still_frames_grabbed_after_the_pose(monkeypatch: pyte
     assert {"conversation": True, "look": True} in engine.contexts
 
 
-def test_the_map_gets_where_the_head_looks_from_the_body() -> None:
-    """The status gives the view's direction seen from the body (plus is left, wrapped), or None before a frame."""
+def test_the_map_gets_where_the_head_looks_in_the_room() -> None:
+    """The status gives the view's direction in the room, wrapped, or None before a frame (not from the body)."""
     from types import SimpleNamespace
 
-    turned = SimpleNamespace(view={"yaw": -170.0, "pitch": -5.0, "width": 96.0, "height": 60.0}, body_yaw=160.0)
-    assert live_vision._view_from_body(turned) == {"yaw": 30.0, "pitch": -5.0, "width": 96.0}
-    assert live_vision._view_from_body(None) is None
+    turned = SimpleNamespace(view={"yaw": 190.0, "pitch": -5.0, "width": 96.0, "height": 60.0}, body_yaw=160.0)
+    assert live_vision._view_in_room(turned) == {"yaw": -170.0, "pitch": -5.0, "width": 96.0}
+    assert live_vision._view_in_room(None) is None
