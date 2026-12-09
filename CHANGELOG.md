@@ -7,6 +7,13 @@ Each release names the Pollen Robotics conversation app version it builds on.
 
 <!-- releases -->
 
+## 1.8.4 (2026-12-09)
+
+Built on Pollen Robotics' Reachy Mini conversation app 1.3.1 (commit 2679150).
+
+- Vision page: laptops, keyboards, remotes, phones, mice, cups and ovens get a distance from their typical size, like faces, instead of sitting on the direction-only ring.
+
+
 ## 1.8.3 (2026-12-09)
 
 Built on Pollen Robotics' Reachy Mini conversation app 1.3.1 (commit 2679150).
